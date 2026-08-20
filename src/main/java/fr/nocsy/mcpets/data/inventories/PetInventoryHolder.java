@@ -16,12 +16,18 @@ public class PetInventoryHolder implements InventoryHolder {
     @Getter
     private final Type type;
 
-    public PetInventoryHolder(final int size, @NotNull final Type type) {
+    public PetInventoryHolder(int size, @NotNull final Type type) {
+        if (size <= 0) size = 9;
+        while (size % 9 != 0 && size < 54) size++;
+        size = Math.min(54, Math.max(9, size));
         this.inventory = Bukkit.createInventory(this, size);
         this.type = type;
     }
 
-    public PetInventoryHolder(final int size, @NotNull final String title, @NotNull final Type type) {
+    public PetInventoryHolder(int size, @NotNull final String title, @NotNull final Type type) {
+        if (size <= 0) size = 9;
+        while (size % 9 != 0 && size < 54) size++;
+        size = Math.min(54, Math.max(9, size));
         this.inventory = Bukkit.createInventory(this, size, Utils.toComponent(title));
         this.type = type;
     }
@@ -47,5 +53,6 @@ public class PetInventoryHolder implements InventoryHolder {
         PET_INVENTORY_MENU,
         PET_MENU,
         PET_SKINS_MENU,
+        PET_EQUIPMENT_MENU,
     }
 }

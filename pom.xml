@@ -188,5 +188,26 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <dependency>
+            <groupId>net.Indyuce</groupId>
+            <artifactId>MMOItems</artifactId>
+            <version>6.10.1</version>
+            <scope>system</scope>
+            <systemPath>/home/dogeland/dogeheim/plugins/MMOItems-6.10.1-20260531.191614-59.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>io.lumine</groupId>
+            <artifactId>MythicLib</artifactId>
+            <version>1.7.1</version>
+            <scope>system</scope>
+            <systemPath>/home/dogeland/dogeheim/plugins/MythicLib-dist-1.7.1-20260416.230836-98.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>net.Indyuce</groupId>
+            <artifactId>MMOCore</artifactId>
+            <version>1.13.1</version>
+            <scope>system</scope>
+            <systemPath>/home/dogeland/dogeheim/plugins/MMOCore-1.13.1-20260531.191529-59.jar</systemPath>
+        </dependency>
     </dependencies>
 </project>

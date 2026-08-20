@@ -33,6 +33,15 @@ public enum Language {
     EQUIPMENT_ITEM_NAME("§6Equipment"),
     EQUIPMENT_DESCRIPTION("§7Click to open your pet's equipment"),
 
+    EQUIPMENT_RUNE_SLOT_NAME("§dĐá Phép §7(Rune)"),
+    EQUIPMENT_RUNE_SLOT_DESCRIPTION("§7Kéo và thả Đá Phép vào đây để trang bị."),
+
+    EQUIPMENT_ARMOR_SLOT_NAME("§aGiáp Thú Cưng §7(Armor)"),
+    EQUIPMENT_ARMOR_SLOT_DESCRIPTION("§7Kéo và thả Giáp Thú Cưng vào đây để trang bị."),
+
+    EQUIPMENT_BAG_SLOT_NAME("§6Túi Thú Cưng §7(Bag)"),
+    EQUIPMENT_BAG_SLOT_DESCRIPTION("§7Kéo và thả Túi Thú Cưng vào đây để trang bị."),
+
     NEXT_PAGE_ITEM_NAME("§6Next page §7(§e%currentPage%§8/§7%maxPage%)"),
     NEXT_PAGE_ITEM_DESCRIPTION("§eClick§7 to go forward"),
 
@@ -96,7 +105,8 @@ public enum Language {
     CATEGORY_MENU_TITLE("§0☀ §4Pets §8- Pick a category §0☀"),
     CATEGORY_DOESNT_EXIST("§cThis category does not exist."),
 
-    PET_INVENTORY_TITLE("§0☀ §4%pet% §8- §0Inventory §0☀§"),
+    PET_INVENTORY_TITLE("&f:offset_-64: :pets_gui3:"),
+    PET_EQUIPMENT_TITLE("&f:offset_-64: :pets_gui_inventory:"),
 
     PET_INVENTORY_COULDNOT_OPEN("§cThis inventory can not be opened as it may not exist."),
 
@@ -124,6 +134,12 @@ public enum Language {
     PET_ALREADY_TAMED("§cThis pet is already tamed."),
     PET_DOESNT_EAT("§cThis pet can not eat that food."),
     PET_FOOD_ON_COOLDOWN("§cThe pet won't eat this food for another %timeleft% seconds"),
+
+    INVALID_EQUIPMENT_TYPE("§cÔ này chỉ nhận trang bị MMOItem loại %type%!"),
+    INVALID_EQUIPMENT_LEVEL("§cLinh thú của bạn cần đạt Cấp %level% để trang bị vật phẩm này!"),
+    PET_REQUIRED_PLAYER_LEVEL("§cCấp độ người chơi quá thấp! Yêu cầu Cấp %req_level% để nâng cấp Linh Thú lên %next_level%!"),
+    PET_BAG_HAS_ITEMS("§cRương linh thú vẫn còn vật phẩm bên trong! Vui lòng lấy hết tất cả vật phẩm ra khỏi rương trước khi tháo hoặc thay đổi Túi Linh Thú (Bag)."),
+    PET_BAG_REQUIRED_FOR_INVENTORY("§cBạn cần trang bị Túi Linh Thú (Bag) cho linh thú trước khi mở rương!"),
 
     PET_STATUS_ALIVE("§aAvailable"),
     PET_STATUS_REVOKED("§cUnavailable §7(%timeleft%s left)"),

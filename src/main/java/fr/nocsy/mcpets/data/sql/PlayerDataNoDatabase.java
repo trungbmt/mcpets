@@ -2,12 +2,14 @@ package fr.nocsy.mcpets.data.sql;
 
 import fr.nocsy.mcpets.data.config.AbstractConfig;
 import fr.nocsy.mcpets.data.inventories.PetInventory;
+import fr.nocsy.mcpets.data.livingpets.PetEquipment;
 import fr.nocsy.mcpets.data.livingpets.PetStats;
 import lombok.Getter;
 import lombok.Setter;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -52,6 +54,8 @@ public class PlayerDataNoDatabase extends AbstractConfig {
             getConfig().set("Inventories", new ArrayList<String>());
         if (getConfig().get("PetStats") == null)
             getConfig().set("PetStats", new ArrayList<String>());
+        if (getConfig().get("Equipment") == null)
+            getConfig().set("Equipment", new ArrayList<String>());
         if (getConfig().get("LastActivePet") == null)
             getConfig().set("LastActivePet", "");
 
@@ -94,6 +98,16 @@ public class PlayerDataNoDatabase extends AbstractConfig {
 
         getConfig().set("PetStats", serializedStatsMap);
 
+        ArrayList<String> serializedEquipMap = new ArrayList<>();
+        Map<String, PetEquipment> ownerEquip = PetEquipment.getPetEquipmentMap().get(uuid);
+        if (ownerEquip != null) {
+            for (PetEquipment equip : ownerEquip.values()) {
+                serializedEquipMap.add(equip.serialize());
+            }
+        }
+
+        getConfig().set("Equipment", serializedEquipMap);
+
         getConfig().set("LastActivePet", lastActivePet);
         super.save();
     }
@@ -120,6 +134,11 @@ public class PlayerDataNoDatabase extends AbstractConfig {
             mapOfRegisteredNames.put(id, name);
         }
 
+        // Unserialize equipment first
+        for (String seria : getConfig().getStringList("Equipment")) {
+            PetEquipment.unserialize(seria, uuid);
+        }
+
         // Unserialize the inventories
         mapOfRegisteredInventories.clear();
         for (String seria : getConfig().getStringList("Inventories")) {
@@ -130,6 +149,7 @@ public class PlayerDataNoDatabase extends AbstractConfig {
             mapOfRegisteredInventories.put(id, seriaInventory);
             PetInventory.unserialize(seria, uuid);
         }
+
         lastActivePet = getConfig().getString("LastActivePet");
     }
 }

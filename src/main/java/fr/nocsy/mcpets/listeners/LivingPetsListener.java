@@ -11,6 +11,9 @@ import fr.nocsy.mcpets.data.livingpets.PetFoodType;
 import fr.nocsy.mcpets.data.livingpets.PetStats;
 import fr.nocsy.mcpets.events.*;
 import fr.nocsy.mcpets.utils.Utils;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import fr.nocsy.mcpets.utils.debug.Debugger;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
@@ -200,6 +203,82 @@ public class LivingPetsListener implements Listener {
         }.runTaskLater(MCPets.getInstance(), 1L);
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onOwnerCombatTargeting(EntityDamageByEntityEvent e) {
+        Entity damager = e.getDamager();
+        Entity victim = e.getEntity();
+
+        // 1. Player attacks a mob
+        if (damager instanceof Player player && victim instanceof org.bukkit.entity.LivingEntity target && !(target instanceof Player)) {
+            if (Pet.getFromEntity(target) != null) return;
+
+            java.util.List<Pet> pets = Pet.getActivePetsForOwner(player.getUniqueId());
+            if (pets != null && !pets.isEmpty()) {
+                for (Pet pet : pets) {
+                    if (pet != null && pet.isStillHere()) {
+                        setPetTarget(pet, target);
+                    }
+                }
+            }
+        }
+
+        // 2. Mob attacks Player
+        if (victim instanceof Player player && damager instanceof org.bukkit.entity.LivingEntity attacker && !(attacker instanceof Player)) {
+            if (Pet.getFromEntity(attacker) != null) return;
+
+            java.util.List<Pet> pets = Pet.getActivePetsForOwner(player.getUniqueId());
+            if (pets != null && !pets.isEmpty()) {
+                for (Pet pet : pets) {
+                    if (pet != null && pet.isStillHere()) {
+                        setPetTarget(pet, attacker);
+                    }
+                }
+            }
+        }
+    }
+
+    private void setPetTarget(Pet pet, org.bukkit.entity.LivingEntity target) {
+        if (pet.getActiveMob() == null) return;
+        try {
+            pet.getActiveMob().setTarget(io.lumine.mythic.bukkit.BukkitAdapter.adapt(target));
+        } catch (Throwable ignored) {}
+
+        Entity bukkitEnt = pet.getActiveMob().getEntity().getBukkitEntity();
+        if (bukkitEnt instanceof org.bukkit.entity.Mob mob) {
+            mob.setTarget(target);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+    public void onPetDealDamage(EntityDamageByEntityEvent e) {
+        Entity damager = e.getDamager();
+        Pet pet = Pet.getFromEntity(damager);
+        if (pet == null && damager instanceof org.bukkit.entity.Projectile proj && proj.getShooter() instanceof Entity shooter) {
+            pet = Pet.getFromEntity(shooter);
+        }
+        if (pet == null && damager != null) {
+            for (Map.Entry<UUID, List<Pet>> entry : Pet.getActivePets().entrySet()) {
+                for (Pet activePet : entry.getValue()) {
+                    if (activePet.getActiveMob() != null && activePet.getActiveMob().getEntity() != null) {
+                        if (damager.getUniqueId().equals(activePet.getActiveMob().getEntity().getUniqueId())) {
+                            pet = activePet;
+                            break;
+                        }
+                    }
+                }
+                if (pet != null) break;
+            }
+        }
+
+        if (pet != null && pet.getOwner() != null) {
+            fr.nocsy.mcpets.data.livingpets.PetEquipment equip = fr.nocsy.mcpets.data.livingpets.PetEquipment.get(pet.getOwner(), pet.getId());
+            double bonusDmg = equip.getTotalBonusDamage();
+            if (bonusDmg > 0) {
+                e.setDamage(e.getDamage() + bonusDmg);
+            }
+        }
+    }
+
     @EventHandler
     // Handles if the pet can be spawned or not according to the timers
     public void attemptToSpawn(PetSpawnEvent e) {
@@ -291,6 +370,11 @@ public class LivingPetsListener implements Listener {
 
             // Refresh the Max Health value depending on the level of the pet
             stats.refreshMaxHealth();
+
+            // Apply equipment stats (health, damage, movement speed) on spawn/respawn
+            if (pet.getOwner() != null) {
+                fr.nocsy.mcpets.data.livingpets.PetEquipment.get(pet.getOwner(), pet.getId()).applyStatsToPet(pet);
+            }
 
             // Set the pet's health value
             // Either it's just dead and it's a respawn, hence we put the respawn health value

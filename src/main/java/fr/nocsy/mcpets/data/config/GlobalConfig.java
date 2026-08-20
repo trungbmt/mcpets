@@ -22,6 +22,10 @@ public class GlobalConfig extends AbstractConfig {
     @Getter
     private String defaultName;
     @Getter
+    private String namePrefix;
+    @Getter
+    private String nameSuffix;
+    @Getter
     private boolean overrideDefaultName;
     @Getter
     private int adaptiveInventory;
@@ -127,6 +131,9 @@ public class GlobalConfig extends AbstractConfig {
     @Getter
     private int velocitySwitchWindow;
 
+    @Getter
+    private double mmocoreExpShare;
+
     public static GlobalConfig getInstance() {
         if (instance == null)
             instance = new GlobalConfig();
@@ -138,9 +145,13 @@ public class GlobalConfig extends AbstractConfig {
         super.init("", "config.yml");
 
         if (getConfig().get("Prefix") == null)
-            getConfig().set("Prefix", "§8[§6MCPets§8] » ");
+            getConfig().set("Prefix", "§8[§6Dogeheim Pet§8] » ");
         if (getConfig().get("DefaultName") == null)
             getConfig().set("DefaultName", "§9Pet of %player%");
+        if (getConfig().get("NamePrefix") == null)
+            getConfig().set("NamePrefix", "§7[§e%mcpets_pet_level_name%§7] ");
+        if (getConfig().get("NameSuffix") == null)
+            getConfig().set("NameSuffix", "");
         if (getConfig().get("OverrideDefaultName") == null)
             getConfig().set("OverrideDefaultName", true);
         if (getConfig().get("EnableClickBackToMenu") == null)
@@ -238,6 +249,9 @@ public class GlobalConfig extends AbstractConfig {
         if (getConfig().get("Velocity.SwitchWindow") == null)
             getConfig().set("Velocity.SwitchWindow", 60);
 
+        if (getConfig().get("MMOCoreExpShare") == null)
+            getConfig().set("MMOCoreExpShare", 0.10);
+
         save();
         reload();
     }
@@ -253,6 +267,8 @@ public class GlobalConfig extends AbstractConfig {
 
         prefix = getConfig().getString("Prefix");
         defaultName = getConfig().getString("DefaultName");
+        namePrefix = getConfig().getString("NamePrefix", "");
+        nameSuffix = getConfig().getString("NameSuffix", "");
         overrideDefaultName = getConfig().getBoolean("OverrideDefaultName");
         useDefaultMythicMobNames = getConfig().getBoolean("UseDefaultMythicMobsNames");
         rightClickToOpen = getConfig().getBoolean("RightClickToOpenMenu");
@@ -317,6 +333,7 @@ public class GlobalConfig extends AbstractConfig {
         spawnPetAfterServerRestart = getConfig().getBoolean("SpawnPetAfterServerRestart");
         maxActivePets = getConfig().getInt("MaxActivePets");
         maxActiveMounts = getConfig().getInt("MaxActiveMounts");
+        mmocoreExpShare = getConfig().getDouble("MMOCoreExpShare", 0.10);
     }
 
     public boolean hasBlackListedWorld(String worldName) {

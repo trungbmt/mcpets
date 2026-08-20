@@ -55,6 +55,20 @@ public class PetDamageMechanic extends SkillMechanic implements ITargetedEntityS
 
         if (applyStats) {
             damageAmount = pet.getPetStats().getModifiedAttackDamages(damageAmount);
+
+            if (pet.getOwner() != null) {
+                fr.nocsy.mcpets.data.livingpets.PetEquipment equip = fr.nocsy.mcpets.data.livingpets.PetEquipment.get(pet.getOwner(), pet.getId());
+                double critChance = equip.getTotalBonusCritChance();
+                if (critChance > 0 && java.util.concurrent.ThreadLocalRandom.current().nextDouble() * 100.0 < critChance) {
+                    double critPower = equip.getTotalBonusCritDamage();
+                    double multiplier = 1.5 + (critPower / 100.0);
+                    damageAmount = damageAmount * multiplier;
+
+                    org.bukkit.World world = damageable.getWorld();
+                    world.spawnParticle(org.bukkit.Particle.CRIT, damageable.getLocation().add(0, 1.0, 0), 15, 0.2, 0.2, 0.2, 0.1);
+                    world.playSound(damageable.getLocation(), org.bukkit.Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, 1.0f);
+                }
+            }
         }
 
         PetDamageEvent event = new PetDamageEvent(pet, damageAmount);

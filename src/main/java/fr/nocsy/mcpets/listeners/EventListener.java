@@ -24,6 +24,7 @@ public class EventListener implements Listener {
         listeners.add(new PetInventoryListener());
         listeners.add(new SignalStickListener());
         listeners.add(new PetSkinsMenuListener());
+        listeners.add(new PetEquipmentMenuListener());
         listeners.add(new VanillaDismountListener());
         listeners.add(new MountWallClipListener());
 
@@ -35,6 +36,10 @@ public class EventListener implements Listener {
         listeners.add(new EditorConversationListener());
 
         listeners.add(new DatabaseRefreshListener());
+
+        if (org.bukkit.Bukkit.getPluginManager().isPluginEnabled("MMOCore")) {
+            listeners.add(new fr.nocsy.mcpets.listeners.compat.MMOCoreListener());
+        }
 
         for (Listener l : listeners) {
             plugin.getServer().getPluginManager().registerEvents(l, plugin);

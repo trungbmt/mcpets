@@ -8,6 +8,7 @@ import org.jetbrains.annotations.NotNull;
 
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 
 import fr.nocsy.mcpets.data.Pet;
 import fr.nocsy.mcpets.data.Items;
@@ -37,13 +38,29 @@ public class PetInteractionMenu {
             inventory.setItem(2, Items.SKINS.getItem());
         if (GlobalConfig.getInstance().isNameable())
             inventory.setItem(3, Items.RENAME.getItem());
+        inventory.setItem(5, Items.EQUIPMENT.getItem());
         if (GlobalConfig.getInstance().isMountable() && pet.isMountable())
-            inventory.setItem(5, Items.MOUNT.getItem());
-        if (!pet.getSignals().isEmpty() && pet.isEnableSignalStickFromMenu())
-            inventory.setItem(6, pet.getSignalStick());
+            inventory.setItem(6, Items.MOUNT.getItem());
         if (pet.getInventorySize() > 0)
             inventory.setItem(7, Items.INVENTORY.getItem());
+        else
+            inventory.setItem(7, buildEmptyInventoryItem());
         inventory.setItem(4, pet.buildItem(Items.petInfo(pet), true));
+    }
+
+    private ItemStack buildEmptyInventoryItem() {
+        ItemStack item = Items.INVENTORY.getItem().clone();
+        org.bukkit.inventory.meta.ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.displayName(fr.nocsy.mcpets.utils.Utils.toComponent("§cRương Linh Thú §7(Chưa có Túi)"));
+            meta.lore(fr.nocsy.mcpets.utils.Utils.toComponents(
+                "§7Linh thú chưa được trang bị §fTúi Linh Thú (Bag)§7.\n" +
+                "§eTrang bị Túi Linh Thú ở menu Trang Bị để mở rương!"
+            ));
+            fr.nocsy.mcpets.utils.PDCTag.set(meta, Items.INVENTORY.getLocalizedName());
+            item.setItemMeta(meta);
+        }
+        return item;
     }
 
     public void open(final Player p) {

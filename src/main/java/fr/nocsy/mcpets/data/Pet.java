@@ -20,6 +20,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.metadata.FixedMetadataValue;
+import org.bukkit.metadata.MetadataValue;
 import org.bukkit.event.entity.EntityMountEvent;
 
 import io.lumine.mythic.api.skills.Skill;
@@ -51,7 +52,12 @@ import fr.nocsy.mcpets.events.PetCastSkillEvent;
 import fr.nocsy.mcpets.events.EntityMountPetEvent;
 import fr.nocsy.mcpets.modeler.bone.AbstractNameTag;
 
-public class Pet {
+public class Pet implements Cloneable {
+
+    @Override
+    public Pet clone() {
+        return copy();
+    }
 
     //---------------------------------------------------------------------
     public static final String SIGNAL_STICK_TAG = "&MCPets-SignalSticks&";
@@ -109,6 +115,10 @@ public class Pet {
     @Setter
     @Getter
     private boolean mountable;
+
+    @Setter
+    @Getter
+    private boolean disableDirectRightClickMount;
 
     @Setter
     @Getter
@@ -345,12 +355,75 @@ public class Pet {
      * Get the pet from the specified entity
      */
     public static Pet getFromEntity(final Entity ent) {
-        if (ent != null &&
-                ent.hasMetadata("AlmPet") &&
-                !ent.getMetadata("AlmPet").isEmpty() &&
-                ent.getMetadata("AlmPet").getFirst() != null &&
-                ent.getMetadata("AlmPet").getFirst().value() != null) {
-            return (Pet) ent.getMetadata("AlmPet").getFirst().value();
+        if (ent == null) return null;
+
+        // 1. Direct metadata check - prefer Pet with a non-null owner
+        if (ent.hasMetadata("AlmPet")) {
+            Pet unownedFallback = null;
+            for (MetadataValue meta : ent.getMetadata("AlmPet")) {
+                if (meta != null && meta.value() instanceof Pet p) {
+                    if (p.getOwner() != null) {
+                        return p;
+                    }
+                    if (unownedFallback == null) {
+                        unownedFallback = p;
+                    }
+                }
+            }
+            if (unownedFallback != null) return unownedFallback;
+        }
+
+        // 2. Search activePets map by comparing entity UUID
+        final UUID entUuid = ent.getUniqueId();
+        Pet mapPet = findPetByEntityUUID(entUuid);
+        if (mapPet != null) {
+            ent.setMetadata("AlmPet", new FixedMetadataValue(MCPets.getInstance(), mapPet));
+            return mapPet;
+        }
+
+        // 3. ModelEngine Hitbox resolution: If ent is a ModelEngine hitbox/sub-entity
+        if (MCPets.getModeler() != null) {
+            try {
+                com.ticxo.modelengine.api.nms.entity.HitboxEntity hitbox =
+                        com.ticxo.modelengine.api.ModelEngineAPI.getInteractionTracker().getHitbox(entUuid);
+                if (hitbox != null && hitbox.getBone() != null && hitbox.getBone().getActiveModel() != null
+                        && hitbox.getBone().getActiveModel().getModeledEntity() != null) {
+                    var base = hitbox.getBone().getActiveModel().getModeledEntity().getBase();
+                    if (base instanceof com.ticxo.modelengine.api.entity.BukkitEntity bukkitEntity) {
+                        Entity baseEnt = bukkitEntity.getOriginal();
+                        if (baseEnt != null && !baseEnt.getUniqueId().equals(entUuid)) {
+                            return getFromEntity(baseEnt);
+                        }
+                    }
+                }
+
+                com.ticxo.modelengine.api.model.ModeledEntity modeledEntity =
+                        com.ticxo.modelengine.api.ModelEngineAPI.getModeledEntity(entUuid);
+                if (modeledEntity != null && modeledEntity.getBase() instanceof com.ticxo.modelengine.api.entity.BukkitEntity bukkitEntity) {
+                    Entity baseEnt = bukkitEntity.getOriginal();
+                    if (baseEnt != null && !baseEnt.getUniqueId().equals(entUuid)) {
+                        return getFromEntity(baseEnt);
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        return null;
+    }
+
+    private static Pet findPetByEntityUUID(UUID uuid) {
+        for (List<?> petList : new ArrayList<>(activePets.values())) {
+            if (petList == null) continue;
+            for (Object obj : petList) {
+                if (obj instanceof Pet p) {
+                    if (p.getActiveMob() != null && p.getActiveMob().getEntity() != null) {
+                        Entity bukkitEnt = p.getActiveMob().getEntity().getBukkitEntity();
+                        if (bukkitEnt != null && bukkitEnt.getUniqueId().equals(uuid)) {
+                            return p;
+                        }
+                    }
+                }
+            }
         }
         return null;
     }
@@ -397,12 +470,12 @@ public class Pet {
      * Get the pet from the last one that the player interacted with
      */
     public static Pet getFromLastInteractedWith(final Player p) {
-        if (p != null &&
-                p.hasMetadata("AlmPetInteracted") &&
-                !p.getMetadata("AlmPetInteracted").isEmpty() &&
-                p.getMetadata("AlmPetInteracted").getFirst() != null &&
-                p.getMetadata("AlmPetInteracted").getFirst().value() != null) {
-            return (Pet) p.getMetadata("AlmPetInteracted").getFirst().value();
+        if (p != null && p.hasMetadata("AlmPetInteracted")) {
+            for (MetadataValue meta : p.getMetadata("AlmPetInteracted")) {
+                if (meta != null && meta.value() instanceof Pet) {
+                    return (Pet) meta.value();
+                }
+            }
         }
         return null;
     }
@@ -411,12 +484,12 @@ public class Pet {
      * Get the pet from the last one that the player interacted with
      */
     public static Pet getFromLastOpInteractedWith(final Player p) {
-        if (p != null && p.hasPermission(PPermission.ADMIN.getPermission()) &&
-                p.hasMetadata("AlmPetOp") &&
-                !p.getMetadata("AlmPetOp").isEmpty() &&
-                p.getMetadata("AlmPetOp").getFirst() != null &&
-                p.getMetadata("AlmPetOp").getFirst().value() != null) {
-            return (Pet) p.getMetadata("AlmPetOp").getFirst().value();
+        if (p != null && p.hasPermission(PPermission.ADMIN.getPermission()) && p.hasMetadata("AlmPetOp")) {
+            for (MetadataValue meta : p.getMetadata("AlmPetOp")) {
+                if (meta != null && meta.value() instanceof Pet) {
+                    return (Pet) meta.value();
+                }
+            }
         }
         return null;
     }
@@ -474,12 +547,18 @@ public class Pet {
      */
     public static void clearPets() {
         final List<Pet> allPets = new ArrayList<>();
-        for (final List<Pet> petList : Pet.getActivePets().values()) {
-            allPets.addAll(petList);
+        for (final List<Pet> petList : new ArrayList<>(Pet.getActivePets().values())) {
+            if (petList != null) allPets.addAll(petList);
         }
         for (final Pet pet : allPets) {
-            pet.despawn(PetDespawnReason.RELOAD);
+            try {
+                pet.despawn(PetDespawnReason.RELOAD);
+            } catch (Exception ignored) {}
         }
+        activePets.clear();
+        objectPets.clear();
+        activeSkinsMap.clear();
+        spawningPets.clear();
     }
 
     /**
@@ -567,6 +646,12 @@ public class Pet {
             PetStats.register(start);
             return start;
         });
+
+        if (petStats != null && petStats.getCurrentLevel() != null) {
+            if (petStats.getCurrentHealth() > 0 && petStats.getCurrentHealth() < petStats.getCurrentLevel().getMaxHealth()) {
+                petStats.setHealth(petStats.getCurrentLevel().getMaxHealth());
+            }
+        }
     }
 
     /**
@@ -973,6 +1058,15 @@ public class Pet {
 
         // Put the Metadata on the pet that characterizes it so we can identify it later
         ent.setMetadata("AlmPet", new FixedMetadataValue(MCPets.getInstance(), this));
+
+        if (petStats != null && petStats.getCurrentLevel() != null) {
+            petStats.refreshMaxHealth();
+            if (petStats.getCurrentHealth() <= 0 || petStats.getCurrentHealth() < petStats.getCurrentLevel().getMaxHealth()) {
+                petStats.setHealth(petStats.getCurrentLevel().getMaxHealth());
+            } else {
+                petStats.setHealth(petStats.getCurrentHealth());
+            }
+        }
     }
 
     /**
@@ -1312,7 +1406,8 @@ public class Pet {
                     return;
                 }
 
-                activeMob.getEntity().getBukkitEntity().customName(Utils.toComponent(currentName));
+                Component customName = Utils.toComponent(getFormattedName(currentName));
+                activeMob.getEntity().getBukkitEntity().customName(customName);
 
                 if (showNameTag) {
                     new BukkitRunnable() {
@@ -1421,6 +1516,14 @@ public class Pet {
         }
     }
 
+    public String getFormattedName(String baseName) {
+        if (baseName == null) baseName = "";
+        String prefix = GlobalConfig.getInstance().getNamePrefix();
+        String suffix = GlobalConfig.getInstance().getNameSuffix();
+        String full = (prefix != null ? prefix : "") + baseName + (suffix != null ? suffix : "");
+        return Utils.applyPlaceholders(owner, full);
+    }
+
     /**
      * Set the name of the pet to the specified name
      * If the global config states we should use MM default naming, then it won't change the name, but you can turn off the visibility
@@ -1428,6 +1531,7 @@ public class Pet {
     public void setNameTag(String name, final boolean visible) {
         if (isStillHere()) {
             if (name != null) {
+                name = getFormattedName(name);
                 name = name.replace("'", " ");
                 name = Utils.convertRawHexToMiniMessage(name);
                 name = Utils.convertSectionHexToMiniMessage(name);
@@ -1642,7 +1746,7 @@ public class Pet {
                     new FormatArg("%status%", status),
                     new FormatArg("%levelname%", petStats.getCurrentLevel().getLevelName()),
                     new FormatArg("%health%", currentHealthStr),
-                    new FormatArg("%maxhealth%", Integer.toString((int) petStats.getCurrentLevel().getMaxHealth())),
+                    new FormatArg("%maxhealth%", Integer.toString((int) petStats.getMaxHealth())),
                     new FormatArg("%regeneration%", Double.toString(petStats.getCurrentLevel().getRegeneration())),
                     new FormatArg("%damagemodifier%", signSymbol_damageModifier + (int) (100 * (petStats.getDamageModifier() - 1))),
                     new FormatArg("%resistancemodifier%", signSymbol_resistanceModifier + (int) (100 * (petStats.getResistanceModifier() - 1))),
@@ -1653,6 +1757,41 @@ public class Pet {
 
             // add the formatted statistics
             lores.addAll(Utils.toComponents(statsLore));
+
+            PetLevel nLvl = petStats.getNextLevel();
+            if (nLvl != null && !nLvl.equals(petStats.getCurrentLevel()) && petStats.getExperience() >= nLvl.getExpThreshold()) {
+                int reqLvl = nLvl.getRequiredPlayerLevel();
+                if (reqLvl > 0) {
+                    Player p = (owner != null) ? Bukkit.getPlayer(owner) : null;
+                    int pLvl = Utils.getPlayerLevel(p);
+                    if (pLvl < reqLvl) {
+                        lores.add(Utils.toComponent("§c⚠ Yêu cầu Cấp Người Chơi: §fLevel " + reqLvl + " §7(Hiện tại: " + pLvl + ")"));
+                    } else {
+                        lores.add(Utils.toComponent("§e✔ Cấp Người Chơi Đủ Để Nâng Cấp: §fLevel " + reqLvl));
+                    }
+                }
+            }
+
+            if (getOwner() != null) {
+                fr.nocsy.mcpets.data.livingpets.PetEquipment equip = fr.nocsy.mcpets.data.livingpets.PetEquipment.get(getOwner(), getId());
+                double bonusHp = equip.getTotalBonusHealth();
+                double bonusDmg = equip.getTotalBonusDamage();
+                double bonusSpeed = equip.getTotalBonusSpeed();
+                double bonusRegen = equip.getTotalBonusRegen();
+                double bonusCritChance = equip.getTotalBonusCritChance();
+                double bonusCritDmg = equip.getTotalBonusCritDamage();
+
+                if (bonusHp > 0 || bonusDmg > 0 || bonusSpeed > 0 || bonusRegen > 0 || bonusCritChance > 0 || bonusCritDmg > 0) {
+                    lores.add(net.kyori.adventure.text.Component.empty());
+                    lores.add(Utils.toComponent("§6§l✦ Trang Bị Cộng Thêm:"));
+                    if (bonusHp > 0) lores.add(Utils.toComponent("  §7• Máu: §a+" + (int)bonusHp));
+                    if (bonusDmg > 0) lores.add(Utils.toComponent("  §7• Sát Thương: §c+" + (int)bonusDmg));
+                    if (bonusSpeed > 0) lores.add(Utils.toComponent("  §7• Tốc Độ: §e+" + String.format("%.2f", bonusSpeed)));
+                    if (bonusRegen > 0) lores.add(Utils.toComponent("  §7• Hồi Máu: §b+" + (int)bonusRegen));
+                    if (bonusCritChance > 0) lores.add(Utils.toComponent("  §7• Tỷ Lệ Chí Mạng: §d+" + (int)bonusCritChance + "%"));
+                    if (bonusCritDmg > 0) lores.add(Utils.toComponent("  §7• Sát Thương Chí Mạng: §5+" + (int)bonusCritDmg + "%"));
+                }
+            }
 
             meta.lore(lores);
 
@@ -1672,18 +1811,14 @@ public class Pet {
      * Value of the inventory size, taking into account the pet stats
      */
     public int getInventorySize() {
-        // setup the pet stats so we can tell if we should extend the inventory or not
-        setPetStats();
-
-        int inventorySize = 0;
-        if (petStats == null) inventorySize = defaultInventorySize;
-        else inventorySize = petStats.getExtendedInventorySize();
-
-        while (inventorySize % 9 != 0) {
-            inventorySize++;
+        if (getOwner() != null) {
+            fr.nocsy.mcpets.data.livingpets.PetEquipment equip = fr.nocsy.mcpets.data.livingpets.PetEquipment.get(getOwner(), getId());
+            int bagSlots = equip.getBonusInventorySlots();
+            if (bagSlots > 0) {
+                return bagSlots;
+            }
         }
-
-        return Math.min(54, inventorySize);
+        return 0;
     }
 
     /**

@@ -57,6 +57,8 @@ public class PlaceholderAPICompat extends PlaceholderExpansion {
             case "PET_RESISTANCE_MODIFIER" -> stats != null
                     ? String.valueOf(Math.round(stats.getResistanceModifier()))
                     : "Resistance modifier not found: Pet is not a living pet.";
+            case "PET_EQUIPMENT_DAMAGE" -> String.valueOf(fr.nocsy.mcpets.data.livingpets.PetEquipment.get(pet.getOwner(), pet.getId()).getTotalBonusDamage());
+            case "PET_EQUIPMENT_HEALTH" -> String.valueOf(fr.nocsy.mcpets.data.livingpets.PetEquipment.get(pet.getOwner(), pet.getId()).getTotalBonusHealth());
             default -> defaultOutput;
         };
     }

@@ -43,7 +43,16 @@ public class PetInventory {
 
         String title = Language.PET_INVENTORY_TITLE.getMessageFormatted(new FormatArg("%pet%", pet.getIcon().getItemMeta().getDisplayName()));
 
-        this.inventory = new PetInventoryHolder(pet.getInventorySize(), title, PetInventoryHolder.Type.PET_INVENTORY_MENU).getInventory();
+        int invSize = pet.getInventorySize();
+        if (invSize <= 0) {
+            if (premadeInventory != null && premadeInventory.getSize() >= 9) {
+                invSize = premadeInventory.getSize();
+            } else {
+                invSize = 9;
+            }
+        }
+
+        this.inventory = new PetInventoryHolder(invSize, title, PetInventoryHolder.Type.PET_INVENTORY_MENU).getInventory();
         if (premadeInventory != null) {
             if (premadeInventory.getContents().length <= inventory.getContents().length)
                 inventory.setContents(premadeInventory.getContents());
@@ -88,24 +97,37 @@ public class PetInventory {
             return null;
         if (pet.getInventorySize() <= 0)
             return null;
+
+        int reqSize = pet.getInventorySize();
         HashMap<String, PetInventory> registeredMap = petInventories.get(pet.getOwner());
-        if (registeredMap != null
-                && registeredMap.get(pet.getId()) != null
-                && registeredMap.get(pet.getId()).getInventory().getSize() == pet.getInventorySize()) {
-            return registeredMap.get(pet.getId());
+
+        if (registeredMap != null && registeredMap.get(pet.getId()) != null) {
+            PetInventory existing = registeredMap.get(pet.getId());
+            if (existing.getInventory().getSize() == reqSize) {
+                return existing;
+            } else {
+                String title = Language.PET_INVENTORY_TITLE.getMessageFormatted(new FormatArg("%pet%", pet.getIcon().getItemMeta().getDisplayName()));
+                Inventory newInv = new PetInventoryHolder(reqSize, title, PetInventoryHolder.Type.PET_INVENTORY_MENU).getInventory();
+                ItemStack[] oldContents = existing.getInventory().getContents();
+                for (int i = 0; i < Math.min(oldContents.length, newInv.getSize()); i++) {
+                    newInv.setItem(i, oldContents[i]);
+                }
+                existing.setInventory(newInv);
+                return existing;
+            }
         }
 
-        Inventory inv = null;
-        if (registeredMap != null && registeredMap.get(pet.getId()) != null) {
-            inv = registeredMap.get(pet.getId()).getInventory();
-        }
-        return new PetInventory(pet, inv, pet.getOwner());
+        return new PetInventory(pet, null, pet.getOwner());
     }
 
     public void setInventory(Inventory inventory) {
         this.inventory = inventory;
-        PlayerData pd = PlayerData.get(pet.getOwner());
-        pd.setPetInventory(this);
+        if (!GlobalConfig.getInstance().isDatabaseSupport()) {
+            PlayerDataNoDatabase.get(pet.getOwner()).save();
+        } else {
+            PlayerData pd = PlayerData.get(pet.getOwner());
+            if (pd != null) pd.setPetInventory(this);
+        }
     }
 
     /**
@@ -115,14 +137,11 @@ public class PetInventory {
     public static PetInventory unserialize(String serialized, @NotNull UUID owner) {
         String[] data = serialized.split(";");
         if (data.length != 2)
-            throw new IllegalArgumentException("Serialized doesn't match the data format : " + serialized);
+            return null;
         String petId = data[0];
 
         Pet pet = Pet.getFromId(petId);
         if (pet == null)
-            return null;
-
-        if (pet.getInventorySize() <= 0)
             return null;
 
         pet.setOwner(owner);

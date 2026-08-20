@@ -48,6 +48,12 @@ public class ItemsListConfig extends AbstractConfig {
             getConfig().set("skins", Items.SKINS.getItem());
         if (getConfig().get("equipment") == null)
             getConfig().set("equipment", Items.EQUIPMENT.getItem());
+        if (getConfig().get("equipment_rune_slot") == null)
+            getConfig().set("equipment_rune_slot", Items.EQUIPMENT_RUNE_SLOT.getItem());
+        if (getConfig().get("equipment_armor_slot") == null)
+            getConfig().set("equipment_armor_slot", Items.EQUIPMENT_ARMOR_SLOT.getItem());
+        if (getConfig().get("equipment_bag_slot") == null)
+            getConfig().set("equipment_bag_slot", Items.EQUIPMENT_BAG_SLOT.getItem());
         if (getConfig().get("previous_page_selector") == null)
             getConfig().set("previous_page_selector", Items.PREVIOUS_PAGE_SELECTOR.getItem());
         if (getConfig().get("next_page_selector") == null)

@@ -5,9 +5,13 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.EventHandler;
 
 import fr.nocsy.mcpets.MCPets;
+import fr.nocsy.mcpets.data.Pet;
+import fr.nocsy.mcpets.data.livingpets.PetEquipment;
 
 import io.lumine.mythic.bukkit.events.MythicReloadedEvent;
 import io.lumine.mythic.core.skills.CustomComponentRegistry;
+
+import java.util.List;
 
 public class MythicListener implements Listener {
 
@@ -18,12 +22,24 @@ public class MythicListener implements Listener {
 
     @EventHandler
     public void onMythicReload(MythicReloadedEvent e) {
-        Bukkit.getScheduler().runTask(MCPets.getInstance(), () -> MCPets.getComponentRegistry()
-            .registerCustomComponent(CustomComponentRegistry.MythicComponentType.PLACEHOLDER, PLACEHOLDER_PACKAGE)
-            .registerCustomComponent(CustomComponentRegistry.MythicComponentType.CONDITION, CONDITION_PACKAGE)
-            .registerCustomComponent(CustomComponentRegistry.MythicComponentType.TARGETER, TARGETER_PACKAGE)
-            .registerCustomComponent(CustomComponentRegistry.MythicComponentType.MECHANIC, MECHANIC_PACKAGE)
-        );
+        Bukkit.getScheduler().runTask(MCPets.getInstance(), () -> {
+            MCPets.getComponentRegistry()
+                .registerCustomComponent(CustomComponentRegistry.MythicComponentType.PLACEHOLDER, PLACEHOLDER_PACKAGE)
+                .registerCustomComponent(CustomComponentRegistry.MythicComponentType.CONDITION, CONDITION_PACKAGE)
+                .registerCustomComponent(CustomComponentRegistry.MythicComponentType.TARGETER, TARGETER_PACKAGE)
+                .registerCustomComponent(CustomComponentRegistry.MythicComponentType.MECHANIC, MECHANIC_PACKAGE);
+
+            for (List<Pet> pets : Pet.getActivePets().values()) {
+                for (Pet pet : pets) {
+                    if (pet != null && pet.isStillHere()) {
+                        pet.setDisplayName(pet.getCurrentName(), false);
+                        if (pet.getOwner() != null) {
+                            PetEquipment.get(pet.getOwner(), pet.getId()).applyStatsToPet(pet);
+                        }
+                    }
+                }
+            }
+        });
     }
 
 }

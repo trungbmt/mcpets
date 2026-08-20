@@ -153,6 +153,9 @@ public class PetListener implements Listener {
         List<String> activePetIds = new ArrayList<>();
         Map<String, String> activeSkinIds = new HashMap<>();
 
+        // Save pet stats on disconnect
+        fr.nocsy.mcpets.data.livingpets.PetStats.getPetStats(uuid).forEach(fr.nocsy.mcpets.data.livingpets.PetStats::save);
+
         // Create a copy to avoid ConcurrentModificationException when despawning modifies the list
         List<Pet> pets = Pet.getActivePetsForOwner(uuid);
         for (Pet pet : new ArrayList<>(pets)) {
@@ -168,13 +171,16 @@ public class PetListener implements Listener {
                     activeSkinIds.put(pet.getId(), activeSkin.getPathId());
                 }
                 if (GlobalConfig.getInstance().isSpawnPetAfterServerRestart()) {
-                    PlayerData pd = PlayerData.get(uuid);
-                    if (pd != null) {
-                        pd.setLastActivePet(encoded);
-                        pd.save();
+                    PlayerData existingPd = PlayerData.get(uuid);
+                    if (existingPd != null) {
+                        existingPd.setLastActivePet(encoded);
                     }
                 }
             }
+        }
+        PlayerData pd = PlayerData.get(uuid);
+        if (pd != null) {
+            pd.save();
         }
         // Velocity: persist or clear active pet record so destination server restores correctly
         if (GlobalConfig.getInstance().isVelocityEnabled()
@@ -190,7 +196,6 @@ public class PetListener implements Listener {
             }
         }
         if (pets.isEmpty() && GlobalConfig.getInstance().isSpawnPetAfterServerRestart()) {
-            PlayerData pd = PlayerData.get(uuid);
             if (pd != null) {
                 pd.setLastActivePet("");
                 pd.save();

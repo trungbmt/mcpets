@@ -53,20 +53,23 @@ public class SetPetMechanic extends SkillMechanic implements ITargetedEntitySkil
             return SkillResult.CONDITION_FAILED;
         }
 
-        Bukkit.getScheduler().runTask(
-                MCPets.getInstance(),
-                () -> MCPets.getMythicMobs()
-                        .getMobManager()
-                        .getActiveMob(data.getCaster().getEntity().getUniqueId())
-                        .ifPresent(activeMob ->
-                                pet.changeActiveMobTo(
-                                        activeMob,
-                                        player.getUniqueId(),
-                                        followOwner,
-                                        PetDespawnReason.SETPET_REPLACED
-                                )
+        Runnable bindTask = () -> MCPets.getMythicMobs()
+                .getMobManager()
+                .getActiveMob(data.getCaster().getEntity().getUniqueId())
+                .ifPresent(activeMob ->
+                        pet.changeActiveMobTo(
+                                activeMob,
+                                player.getUniqueId(),
+                                followOwner,
+                                PetDespawnReason.SETPET_REPLACED
                         )
-        );
+                );
+
+        if (Bukkit.isPrimaryThread()) {
+            bindTask.run();
+        } else {
+            Bukkit.getScheduler().runTask(MCPets.getInstance(), bindTask);
+        }
 
         return SkillResult.SUCCESS;
     }

@@ -3,6 +3,7 @@ package fr.nocsy.mcpets.mythicmobs.mechanics;
 import java.util.Optional;
 
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Entity;
 
 import fr.nocsy.mcpets.MCPets;
 import fr.nocsy.mcpets.data.Pet;
@@ -49,17 +50,28 @@ public class SetLivingPetMechanic extends SkillMechanic implements ITargetedEnti
             return SkillResult.CONDITION_FAILED;
         }
 
-        Bukkit.getScheduler().runTask(
-                MCPets.getInstance(),
-                () -> {
-                    Optional<ActiveMob> activeMob = MCPets.getMythicMobs().getMobManager().getActiveMob(entity.getUniqueId());
-
-                    activeMob.ifPresent(pet::setActiveMob);
-
-                    pet.setDefaultTamingValue(tamingProgress);
-                    pet.setFollowOwner(followOnTame);
+        Runnable bindTask = () -> {
+            Optional<ActiveMob> activeMob = MCPets.getMythicMobs().getMobManager().getActiveMob(entity.getUniqueId());
+            activeMob.ifPresent(mob -> {
+                Entity bEnt = mob.getEntity().getBukkitEntity();
+                if (bEnt != null && bEnt.hasMetadata("AlmPet")) {
+                    for (org.bukkit.metadata.MetadataValue meta : bEnt.getMetadata("AlmPet")) {
+                        if (meta != null && meta.value() instanceof Pet existing && existing.getOwner() != null) {
+                            return;
+                        }
+                    }
                 }
-        );
+                pet.setActiveMob(mob);
+            });
+            pet.setDefaultTamingValue(tamingProgress);
+            pet.setFollowOwner(followOnTame);
+        };
+
+        if (Bukkit.isPrimaryThread()) {
+            bindTask.run();
+        } else {
+            Bukkit.getScheduler().runTask(MCPets.getInstance(), bindTask);
+        }
 
         return SkillResult.SUCCESS;
     }

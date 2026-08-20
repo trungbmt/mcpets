@@ -281,7 +281,21 @@ public class Utils {
      * Get the sign symbol of the value
      * Return an empty string if it's negative to prevent duplicating issue
      */
-    public static String getSignSymbol(final double value) {
+    public static int getPlayerLevel(Player player) {
+        if (player == null) return 0;
+        try {
+            if (Bukkit.getPluginManager().isPluginEnabled("MMOCore")) {
+                Object playerData = Class.forName("net.Indyuce.mmocore.api.player.PlayerData").getMethod("get", Player.class).invoke(null, player);
+                Object level = playerData.getClass().getMethod("getLevel").invoke(playerData);
+                if (level instanceof Number num) {
+                    return num.intValue();
+                }
+            }
+        } catch (Throwable ignored) {}
+        return player.getLevel();
+    }
+
+    public static String getSignSymbol(double value) {
         if (value < 0) return "";
         else return "+";
     }

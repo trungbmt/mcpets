@@ -1,6 +1,7 @@
 package fr.nocsy.mcpets.data.livingpets;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.ArrayList;
 import java.util.stream.Collectors;
@@ -70,10 +71,12 @@ public class PetStats {
                     PetLevel currentLevel) {
         this.pet = pet;
         this.experience = experience;
-        this.currentHealth = currentHealth;
         this.currentLevel = currentLevel;
 
         updateChangingData();
+        if (currentHealth > 0) {
+            this.currentHealth = currentHealth;
+        }
         launchRegenerationTimer();
     }
 
@@ -90,7 +93,7 @@ public class PetStats {
      */
     private void updateChangingData() {
         refreshMaxHealth();
-        updateHealth();
+        setHealth(currentLevel.getMaxHealth());
         respawnTimer = new PetTimer(currentLevel.getRespawnCooldown(), 20, () -> {
             // If it's an initialization run, we don't want the respawn to happen
             if (initializingRun) {
@@ -123,24 +126,29 @@ public class PetStats {
      * Can not be launched multiple times
      */
     public void launchRegenerationTimer() {
-        // If the regeneration timer is already running and not null, then do not run it again
         if (regenerationTimer != null && regenerationTimer.isRunning()) {
             return;
         }
 
-        // If the regeneration is none then do not launch the scheduler coz it's useless
-        if (currentLevel.getRegeneration() <= 0) {
+        double baseRegen = (currentLevel != null) ? currentLevel.getRegeneration() : 0.0;
+        double bonusRegen = (pet != null && pet.getOwner() != null) ? PetEquipment.get(pet.getOwner(), pet.getId()).getTotalBonusRegen() : 0.0;
+        if ((baseRegen + bonusRegen) <= 0) {
             return;
         }
 
         regenerationTimer = new PetTimer(Integer.MAX_VALUE, 20, null);
         regenerationTimer.launch(() -> {
-            if (pet.isStillHere()) {
-                double value = Math.min(currentHealth + currentLevel.getRegeneration(), currentLevel.getMaxHealth());
-                pet.getActiveMob().getEntity().setHealth(value);
-                updateHealth();
+            if (pet != null && pet.isStillHere()) {
+                double bRegen = (currentLevel != null) ? currentLevel.getRegeneration() : 0.0;
+                double eRegen = (pet.getOwner() != null) ? PetEquipment.get(pet.getOwner(), pet.getId()).getTotalBonusRegen() : 0.0;
+                double totalRegen = bRegen + eRegen;
+                if (totalRegen > 0 && currentHealth < getMaxHealth()) {
+                    setHealth(Math.min(currentHealth + totalRegen, getMaxHealth()));
+                }
             } else {
-                regenerationTimer.stop(null);
+                if (regenerationTimer != null) {
+                    regenerationTimer.stop(null);
+                }
             }
         });
     }
@@ -192,18 +200,55 @@ public class PetStats {
      */
     public void refreshMaxHealth() {
         if (!pet.isStillHere()) return;
-        pet.getActiveMob().getEntity().setMaxHealth(currentLevel.getMaxHealth());
+        double maxHp = getMaxHealth();
+        if (currentHealth > maxHp) {
+            currentHealth = maxHp;
+        }
+        syncBukkitHealth(currentHealth);
     }
 
     /**
      * Set health to a given value
      */
-    public void setHealth(double value) {
-        value = Math.min(value, currentLevel.getMaxHealth());
+    public double getMaxHealth() {
+        double base = (currentLevel != null) ? currentLevel.getMaxHealth() : 100.0;
+        UUID ownerId = (pet != null && pet.getOwner() != null) ? pet.getOwner() : null;
+        if (ownerId == null && pet != null) {
+            for (Map.Entry<UUID, List<Pet>> entry : Pet.getActivePets().entrySet()) {
+                if (entry.getValue().contains(pet)) {
+                    ownerId = entry.getKey();
+                    break;
+                }
+            }
+        }
+        double bonus = (ownerId != null && pet != null) ? PetEquipment.get(ownerId, pet.getId()).getTotalBonusHealth() : 0.0;
+        return base + bonus;
+    }
 
-        if (!pet.isStillHere()) return;
-        pet.getActiveMob().getEntity().setHealth(value);
+    public void setHealth(double value) {
+        double maxHp = getMaxHealth();
+        value = Math.min(value, maxHp);
         currentHealth = value;
+
+        if (pet != null && pet.isStillHere()) {
+            syncBukkitHealth(value);
+        }
+    }
+
+    private void syncBukkitHealth(double healthValue) {
+        if (pet == null || pet.getActiveMob() == null) return;
+        org.bukkit.entity.Entity ent = pet.getActiveMob().getEntity().getBukkitEntity();
+        if (ent instanceof org.bukkit.entity.LivingEntity living) {
+            double baseMaxHp = (currentLevel != null) ? currentLevel.getMaxHealth() : 100.0;
+            double bonusHp = (pet.getOwner() != null) ? PetEquipment.get(pet.getOwner(), pet.getId()).getTotalBonusHealth() : 0.0;
+            double maxHp = baseMaxHp + bonusHp;
+            org.bukkit.attribute.AttributeInstance attr = living.getAttribute(org.bukkit.attribute.Attribute.GENERIC_MAX_HEALTH);
+            if (attr != null) {
+                attr.setBaseValue(maxHp);
+            }
+            double clamped = Math.min(Math.max(1.0, healthValue), maxHp);
+            living.setHealth(clamped);
+        }
     }
 
     /**
@@ -263,6 +308,10 @@ public class PetStats {
      * Add the given amount of experience to the pet
      */
     public boolean addExperience(double value) {
+        return addExperience(value, false);
+    }
+
+    public boolean addExperience(double value, boolean isManualFeed) {
         // That's the case for which the pet has already reached the maximum level, so it doesn't need to exp anymore
         if (currentLevel.equals(pet.getPetLevels().getLast())) {
             return false;
@@ -271,18 +320,53 @@ public class PetStats {
         // If there is no owner, then the pet can not gain experience
         if (pet.getOwner() == null) return false;
 
+        Player ownerPlayer = Bukkit.getPlayer(pet.getOwner());
+
         PetGainExperienceEvent event = new PetGainExperienceEvent(pet, value);
         Utils.callEvent(event);
         if (event.isCancelled()) return false;
+
+        PetLevel nextLevel = getNextLevel();
+
+        // Check if player level requirement is satisfied for next level
+        if (!nextLevel.equals(currentLevel)) {
+            int playerLevel = Utils.getPlayerLevel(ownerPlayer);
+            int reqPlayerLevel = nextLevel.getRequiredPlayerLevel();
+            if (reqPlayerLevel > 0 && playerLevel < reqPlayerLevel) {
+                if (experience >= nextLevel.getExpThreshold()) {
+                    experience = nextLevel.getExpThreshold();
+                    if (isManualFeed && ownerPlayer != null) {
+                        fr.nocsy.mcpets.data.config.Language.PET_REQUIRED_PLAYER_LEVEL.sendMessageFormatted(ownerPlayer,
+                                new fr.nocsy.mcpets.data.config.FormatArg("%req_level%", Integer.toString(reqPlayerLevel)),
+                                new fr.nocsy.mcpets.data.config.FormatArg("%next_level%", nextLevel.getLevelName()));
+                    }
+                    return true;
+                }
+                if (experience + event.getExperience() >= nextLevel.getExpThreshold()) {
+                    experience = nextLevel.getExpThreshold();
+                    if (isManualFeed && ownerPlayer != null) {
+                        fr.nocsy.mcpets.data.config.Language.PET_REQUIRED_PLAYER_LEVEL.sendMessageFormatted(ownerPlayer,
+                                new fr.nocsy.mcpets.data.config.FormatArg("%req_level%", Integer.toString(reqPlayerLevel)),
+                                new fr.nocsy.mcpets.data.config.FormatArg("%next_level%", nextLevel.getLevelName()));
+                    }
+                    return true;
+                }
+            }
+        }
 
         // add the experience to the pet
         experience = experience + event.getExperience();
         Debugger.send("§7adding " + experience + "xp to the pet " + pet.getId());
 
         // Look if there's a level up to perform
-        PetLevel nextLevel = getNextLevel();
         boolean levelUp = false;
         while (!nextLevel.equals(currentLevel) && nextLevel.getExpThreshold() <= experience) {
+            int playerLevel = Utils.getPlayerLevel(ownerPlayer);
+            int reqPlayerLevel = nextLevel.getRequiredPlayerLevel();
+            if (reqPlayerLevel > 0 && playerLevel < reqPlayerLevel) {
+                experience = nextLevel.getExpThreshold();
+                break;
+            }
             if (nextLevel.getEvolutionId() != null && !nextLevel.canEvolve(pet.getOwner(), Pet.getFromId(nextLevel.getEvolutionId()))) {
                 Debugger.send("Pet §6" + pet.getId() + "§7 can not evolve into §a" + nextLevel.getEvolutionId() + "§7 because the player already owns the evolution.");
                 if (experience == nextLevel.getExpThreshold() - 1 + event.getExperience()) {
@@ -305,7 +389,14 @@ public class PetStats {
         }
 
         // If a level up happened, make sure to save it and update the actual pet
-        if (levelUp) updateChangingData();
+        if (levelUp) {
+            updateChangingData();
+            if (pet.isStillHere()) {
+                org.bukkit.Location loc = pet.getActiveMob().getEntity().getBukkitEntity().getLocation().clone();
+                pet.despawn(fr.nocsy.mcpets.data.PetDespawnReason.RELOAD);
+                pet.spawn(loc, false);
+            }
+        }
 
         // If there is no next level, set the experience so that it's the plateau value
         if (getNextLevel().equals(currentLevel) && experience > currentLevel.getExpThreshold()) {
@@ -313,6 +404,7 @@ public class PetStats {
             experience = currentLevel.getExpThreshold();
         }
 
+        save();
         return true;
     }
 

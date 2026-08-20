@@ -45,15 +45,30 @@ public class PetInteractionMenuListener implements Listener {
         Language.IF_WISH_TO_REMOVE_NAME.sendMessageFormatted(p, new FormatArg("%tag%", Language.TAG_TO_REMOVE_NAME.getMessage()));
     }
 
+    @Getter
+    private static final List<UUID> mountingViaMenu = new CopyOnWriteArrayList<>();
+
     public static void mount(@NotNull final Player p, final Pet pet) {
         if (p.isInsideVehicle()) {
             Language.ALREADY_INSIDE_VEHICULE.sendMessage(p);
-        } else if (!pet.setMount(p)) {
-            Language.NOT_MOUNTABLE.sendMessage(p);
+        } else {
+            mountingViaMenu.add(p.getUniqueId());
+            try {
+                if (!pet.setMount(p)) {
+                    Language.NOT_MOUNTABLE.sendMessage(p);
+                }
+            } finally {
+                org.bukkit.Bukkit.getScheduler().runTaskLater(MCPets.getInstance(), () -> mountingViaMenu.remove(p.getUniqueId()), 10L);
+            }
         }
     }
 
     public static void inventory(final Player p, final Pet pet) {
+        if (pet == null) return;
+        if (pet.getInventorySize() <= 0) {
+            Language.PET_BAG_REQUIRED_FOR_INVENTORY.sendMessage(p);
+            return;
+        }
         final PetInventory inventory = PetInventory.get(pet);
         if (inventory != null) inventory.open(p);
     }
@@ -63,6 +78,15 @@ public class PetInteractionMenuListener implements Listener {
             @Override
             public void run() {
                 PetSkin.openInventory(p, pet);
+            }
+        }.runTaskLater(MCPets.getInstance(), 2L);
+    }
+
+    public static void equipment(final Player p, final Pet pet) {
+        new BukkitRunnable() {
+            @Override
+            public void run() {
+                new fr.nocsy.mcpets.data.inventories.PetEquipmentMenu(pet, p).open(p);
             }
         }.runTaskLater(MCPets.getInstance(), 2L);
     }
@@ -131,22 +155,82 @@ public class PetInteractionMenuListener implements Listener {
                     pet.giveStickSignals(p);
                 } else if (localizedName.equals(Items.SKINS.getLocalizedName())) {
                     skins(p, pet);
+                } else if (localizedName.equals(Items.EQUIPMENT.getLocalizedName())) {
+                    equipment(p, pet);
+                    return;
                 }
                 p.closeInventory();
             }
         }
     }
 
+    private static final java.util.Set<UUID> processedThisTick = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+
     @EventHandler(priority = EventPriority.LOWEST)
     public void chat(final AsyncPlayerChatEvent e) {
         final Player p = e.getPlayer();
 
         if (waitingForAnswer.contains(p.getUniqueId())) {
-            waitingForAnswer.remove(p.getUniqueId());
             e.setCancelled(true);
+            if (!processedThisTick.add(p.getUniqueId())) {
+                return;
+            }
+
+            new BukkitRunnable() {
+                @Override
+                public void run() {
+                    waitingForAnswer.remove(p.getUniqueId());
+                    processedThisTick.remove(p.getUniqueId());
+                }
+            }.runTaskLater(MCPets.getInstance(), 1L);
 
             String name = e.getMessage().replace("'", "");
             name = name.replace(";;", ";").replace(";;;", ";");
+
+            final String blackListedWord = Utils.isInBlackList(name);
+            if (blackListedWord != null) {
+                Language.BLACKLISTED_WORD.sendMessageFormatted(p, new FormatArg("%word%", blackListedWord));
+                return;
+            }
+
+            final Pet pet = Optional.ofNullable(Pet.getFromLastInteractedWith(p)).orElse(Pet.getFromLastOpInteractedWith(p));
+
+            if (pet != null && pet.isStillHere()) {
+                boolean stripColor = !p.hasPermission(PPermission.COLOR.getPermission());
+
+                if (name.isEmpty()) {
+                    Language.NICKNAME_NOT_CHANGED.sendMessage(p);
+                    return;
+                }
+                pet.setDisplayName(name, true, stripColor);
+
+                Language.NICKNAME_CHANGED_SUCCESSFULY.sendMessage(p);
+            } else {
+                Language.REVOKED_BEFORE_CHANGES.sendMessage(p);
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void paperChat(final io.papermc.paper.event.player.AsyncChatEvent e) {
+        final Player p = e.getPlayer();
+
+        if (waitingForAnswer.contains(p.getUniqueId())) {
+            e.setCancelled(true);
+            if (!processedThisTick.add(p.getUniqueId())) {
+                return;
+            }
+
+            new BukkitRunnable() {
+                @Override
+                public void run() {
+                    waitingForAnswer.remove(p.getUniqueId());
+                    processedThisTick.remove(p.getUniqueId());
+                }
+            }.runTaskLater(MCPets.getInstance(), 1L);
+
+            String name = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(e.message());
+            name = name.replace("'", "").replace(";;", ";").replace(";;;", ";");
 
             final String blackListedWord = Utils.isInBlackList(name);
             if (blackListedWord != null) {

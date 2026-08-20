@@ -54,9 +54,10 @@ public class PetStatsSerializer {
      * Rebuild the PetStats from the serialized
      */
     public PetStats buildStats() {
-        Pet pet = Pet.getFromId(petId);
-        if (pet == null)
+        Pet template = Pet.getFromId(petId);
+        if (template == null)
             return null;
+        Pet pet = template.clone();
         pet.setOwner(petOwner);
 
         PetLevel currentLevel = pet.getPetLevels().stream()

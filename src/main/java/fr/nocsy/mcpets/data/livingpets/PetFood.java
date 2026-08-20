@@ -149,7 +149,32 @@ public class PetFood {
             // if ItemsAdder is not enabled or found no match in ItemsAdder, set the item to unknown.
             if (MCPets.isItemsAdderLoaded()) {
                 CustomStack customStack = CustomStack.getInstance(itemId);
-                itemStack = (customStack == null) ? Items.UNKNOWN.getItem().clone() : customStack.getItemStack();
+                itemStack = (customStack == null) ? null : customStack.getItemStack();
+            }
+
+            if (itemStack == null && MCPets.isMMOItemsLoaded() && itemId != null) {
+                String mmoType = null;
+                String mmoId = null;
+                if (itemId.toLowerCase().startsWith("mmoitems:") || itemId.toLowerCase().startsWith("mmoitem:")) {
+                    String[] parts = itemId.split(":", 3);
+                    if (parts.length >= 3) {
+                        mmoType = parts[1];
+                        mmoId = parts[2];
+                    }
+                } else if (itemId.contains(":")) {
+                    String[] parts = itemId.split(":", 2);
+                    mmoType = parts[0];
+                    mmoId = parts[1];
+                }
+
+                if (mmoType != null && mmoId != null) {
+                    try {
+                        ItemStack mmoStack = net.Indyuce.mmoitems.MMOItems.plugin.getItem(mmoType, mmoId);
+                        if (mmoStack != null && !mmoStack.getType().isAir()) {
+                            itemStack = mmoStack;
+                        }
+                    } catch (Exception ignored) {}
+                }
             }
 
             if (itemStack == null && MCPets.checkNexo()) {
@@ -250,7 +275,7 @@ public class PetFood {
                     break;
                 }
 
-                triggered = stats.addExperience(power);
+                triggered = stats.addExperience(power, true);
 
                 if (!triggered) {
                     Debugger.send("§cCould not give EXP to the pet because it has reached maximum value.");
@@ -351,22 +376,50 @@ public class PetFood {
                 CustomStack handCustomStack = CustomStack.byItemStack(handItem);
                 CustomStack foodCustomStack = CustomStack.byItemStack(petFoods.getItemStack());
 
-                if (handCustomStack == null || foodCustomStack == null) continue;
+                if (handCustomStack != null && foodCustomStack != null) {
+                    // get <namespace>:<id>
+                    String handId = handCustomStack.getNamespacedID();
+                    String foodId = foodCustomStack.getNamespacedID();
 
-                // get <namespace>:<id>
-                String handId = handCustomStack.getNamespacedID();
-                String foodId = foodCustomStack.getNamespacedID();
-
-                // check their id is same
-                if (handId.equals(foodId)) {
-                    resultFood = petFoods;
-                    break;
+                    // check their id is same
+                    if (handId.equals(foodId)) {
+                        resultFood = petFoods;
+                        break;
+                    }
                 }
             }
 
             if (MCPets.checkNexo() && NexoItems.isSameId(handItem, petFoods.getItemStack())) {
                 resultFood = petFoods;
                 break;
+            }
+
+            // find MMOItems Items
+            if (MCPets.isMMOItemsLoaded() && handItem != null) {
+                try {
+                    String handMmoType = net.Indyuce.mmoitems.MMOItems.getTypeName(handItem);
+                    String handMmoId = net.Indyuce.mmoitems.MMOItems.getID(handItem);
+                    if (handMmoType != null && handMmoId != null) {
+                        String foodItemId = petFoods.getItemId();
+                        if (foodItemId != null) {
+                            if (foodItemId.equalsIgnoreCase("mmoitems:" + handMmoType + ":" + handMmoId)
+                                    || foodItemId.equalsIgnoreCase("mmoitem:" + handMmoType + ":" + handMmoId)
+                                    || foodItemId.equalsIgnoreCase(handMmoType + ":" + handMmoId)) {
+                                resultFood = petFoods;
+                                break;
+                            }
+                        }
+
+                        if (petFoods.getItemStack() != null) {
+                            String foodMmoType = net.Indyuce.mmoitems.MMOItems.getTypeName(petFoods.getItemStack());
+                            String foodMmoId = net.Indyuce.mmoitems.MMOItems.getID(petFoods.getItemStack());
+                            if (foodMmoType != null && foodMmoId != null && handMmoType.equalsIgnoreCase(foodMmoType) && handMmoId.equalsIgnoreCase(foodMmoId)) {
+                                resultFood = petFoods;
+                                break;
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {}
             }
         }
 

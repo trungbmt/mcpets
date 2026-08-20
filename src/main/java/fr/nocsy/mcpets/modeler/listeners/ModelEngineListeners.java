@@ -62,6 +62,11 @@ public class ModelEngineListeners implements Listener {
 
         if (pet == null) return;
 
+        if (pet.isDisableDirectRightClickMount() && !fr.nocsy.mcpets.listeners.PetInteractionMenuListener.getMountingViaMenu().contains(player.getUniqueId())) {
+            e.setCancelled(true);
+            return;
+        }
+
         Mount seat = e.getSeat();
 
         // if it's not the owner or an admin mounting the pet, then we cancel it

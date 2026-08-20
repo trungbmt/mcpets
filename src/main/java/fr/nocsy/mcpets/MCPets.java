@@ -58,6 +58,7 @@ public class MCPets extends JavaPlugin {
     private static MythicBukkit mythicMobs;
     private static LuckPerms luckPerms;
     private static boolean itemsAdderFound = false;
+    private static boolean mmoItemsFound = false;
     private static boolean luckPermsNotFound = false;
     private static boolean nexoFound = false;
     private static boolean nexoChecked = false;
@@ -138,8 +139,9 @@ public class MCPets extends JavaPlugin {
         checkPlaceholderApi();
         checkNexo();
         checkItemsAdder();
-        if (!nexoFound && !itemsAdderFound) {
-            getLog().info("Neither Nexo nor ItemsAdder were found. Custom items features won't be available.");
+        checkMMOItems();
+        if (!nexoFound && !itemsAdderFound && !mmoItemsFound) {
+            getLog().info("Neither Nexo, ItemsAdder, nor MMOItems were found. Custom items features won't be available.");
         }
 
         try {
@@ -174,6 +176,15 @@ public class MCPets extends JavaPlugin {
             getLog().info("-=-=-=-= -=-=-=-=-=-=- =-=-=-=-");
 
             FlagsManager.launchFlags();
+
+            // Refresh MythicMobs skills so mechanics use the new plugin classloader after PlugMan reload
+            Bukkit.getScheduler().runTaskLater(instance, () -> {
+                try {
+                    if (getMythicMobs() != null && getMythicMobs().getSkillManager() != null) {
+                        getMythicMobs().getSkillManager().loadSkills();
+                    }
+                } catch (Exception ignored) {}
+            }, 10L);
         });
     }
 
@@ -289,6 +300,15 @@ public class MCPets extends JavaPlugin {
         }
     }
 
+    private static void checkMMOItems() {
+        try {
+            Class.forName("net.Indyuce.mmoitems.MMOItems");
+            mmoItemsFound = true;
+        } catch (final ClassNotFoundException e) {
+            mmoItemsFound = false;
+        }
+    }
+
     /**
      * Check and initialize WorldGuard instance
      */
@@ -384,6 +404,13 @@ public class MCPets extends JavaPlugin {
      */
     public static boolean isItemsAdderLoaded() {
         return itemsAdderFound;
+    }
+
+    /**
+     * Check MMOItems is loaded or not
+     */
+    public static boolean isMMOItemsLoaded() {
+        return mmoItemsFound;
     }
 
     public static Logger getLog() {

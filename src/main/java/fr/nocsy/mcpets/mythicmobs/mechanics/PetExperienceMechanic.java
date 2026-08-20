@@ -38,6 +38,9 @@ public class PetExperienceMechanic extends SkillMechanic implements ITargetedEnt
         Entity entity = BukkitAdapter.adapt(target);
 
         Pet pet = Pet.getFromEntity(entity);
+        if (pet == null && data.getCaster() != null && data.getCaster().getEntity() != null) {
+            pet = Pet.getFromEntity(BukkitAdapter.adapt(data.getCaster().getEntity()));
+        }
         if (pet == null || pet.getPetStats() == null) {
             return SkillResult.CONDITION_FAILED;
         }
@@ -48,8 +51,9 @@ public class PetExperienceMechanic extends SkillMechanic implements ITargetedEnt
                 .build();
 
         final double expValue = experience.get(context);
+        final Pet finalPet = pet;
 
-        Bukkit.getScheduler().runTask(MCPets.getInstance(), () -> pet.getPetStats().addExperience(expValue));
+        Bukkit.getScheduler().runTask(MCPets.getInstance(), () -> finalPet.getPetStats().addExperience(expValue));
 
         return SkillResult.SUCCESS;
     }

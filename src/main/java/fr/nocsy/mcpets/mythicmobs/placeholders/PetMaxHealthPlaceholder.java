@@ -23,7 +23,7 @@ public class PetMaxHealthPlaceholder extends PetPlaceholder<Integer> implements 
         Pet pet = getPet(context);
 
         if (pet != null && pet.getPetStats() != null) {
-            return (int) pet.getPetStats().getCurrentLevel().getMaxHealth();
+            return (int) pet.getPetStats().getMaxHealth();
         }
 
         SkillMetadata skillMetadata = context.skillMetadata();

@@ -89,6 +89,9 @@ public class PetLevel {
     private double expThreshold;
 
     @Getter
+    private int requiredPlayerLevel;
+
+    @Getter
     // The announced title
     private String announcement;
     @Getter
@@ -113,6 +116,7 @@ public class PetLevel {
                     final int inventoryExtension,
                     final String levelName,
                     final double expThreshold,
+                    final int requiredPlayerLevel,
                     final String announcement,
                     final PetAnnouncement announcementType,
                     final String mythicSkill) {
@@ -135,6 +139,7 @@ public class PetLevel {
 
         this.levelName = levelName;
         this.expThreshold = expThreshold;
+        this.requiredPlayerLevel = requiredPlayerLevel;
         this.announcement = announcement;
         this.announcementType = announcementType;
         this.mythicSkill = mythicSkill;

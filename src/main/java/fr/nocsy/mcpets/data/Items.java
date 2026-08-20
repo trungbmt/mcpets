@@ -32,6 +32,9 @@ public enum Items {
     INVENTORY("inventory"),
     SKINS("skins"),
     EQUIPMENT("equipment"),
+    EQUIPMENT_RUNE_SLOT("equipment_rune_slot"),
+    EQUIPMENT_ARMOR_SLOT("equipment_armor_slot"),
+    EQUIPMENT_BAG_SLOT("equipment_bag_slot"),
     PREVIOUS_PAGE_SELECTOR("previous_page_selector"),
     NEXT_PAGE_SELECTOR("next_page_selector");
 
@@ -71,6 +74,15 @@ public enum Items {
                 break;
             case "equipment":
                 item = equipment();
+                break;
+            case "equipment_rune_slot":
+                item = equipmentRuneSlot();
+                break;
+            case "equipment_armor_slot":
+                item = equipmentArmorSlot();
+                break;
+            case "equipment_bag_slot":
+                item = equipmentBagSlot();
                 break;
             case "page_selector":
             case "previous_page_selector":
@@ -137,13 +149,14 @@ public enum Items {
     }
 
     private static ItemStack petmenu() {
-        ItemStack it = new ItemStack(Material.PAPER);
+        ItemStack it = new ItemStack(Material.YELLOW_DYE);
         ItemMeta meta = it.getItemMeta();
         meta.displayName(Language.BACK_TO_PETMENU_ITEM_NAME.getComponent());
         meta.lore(
                 Utils.toComponents(
                         Language.BACK_TO_PETMENU_ITEM_DESCRIPTION.getMessage()
         ));
+        meta.setCustomModelData(128);
         PDCTag.set(meta, "AlmPet;BackToPetMenu");
 
         it.setItemMeta(meta);
@@ -152,7 +165,7 @@ public enum Items {
     }
 
     private static ItemStack mountmenu() {
-        ItemStack it = new ItemStack(Material.PAPER);
+        ItemStack it = new ItemStack(Material.YELLOW_DYE);
         ItemMeta meta = it.getItemMeta();
         meta.displayName(Language.BACK_TO_PETMENU_ITEM_NAME.getComponent());
         meta.lore(
@@ -160,6 +173,7 @@ public enum Items {
                         Language.BACK_TO_PETMENU_ITEM_DESCRIPTION.getMessage()
                 )
         );
+        meta.setCustomModelData(128);
         PDCTag.set(meta, "AlmPet;BackToMountMenu");
 
         it.setItemMeta(meta);
@@ -168,9 +182,10 @@ public enum Items {
     }
 
     private static ItemStack inventory() {
-        ItemStack it = new ItemStack(Material.CHEST);
+        ItemStack it = new ItemStack(Material.YELLOW_DYE);
         ItemMeta meta = it.getItemMeta();
         meta.displayName(Language.INVENTORY_ITEM_NAME.getComponent());
+        meta.setCustomModelData(2);
         PDCTag.set(meta, "AlmPet;Inventory");
 
         it.setItemMeta(meta);
@@ -190,13 +205,48 @@ public enum Items {
     }
 
     private static ItemStack equipment() {
-        ItemStack it = new ItemStack(Material.LEATHER_HORSE_ARMOR);
+        ItemStack it = new ItemStack(Material.YELLOW_DYE);
         ItemMeta meta = it.getItemMeta();
         meta.displayName(Language.EQUIPMENT_ITEM_NAME.getComponent());
-        PDCTag.set(meta, "AlmPet;Inventory");
+        meta.lore(Utils.toComponents(Language.EQUIPMENT_DESCRIPTION.getMessage()));
+        meta.setCustomModelData(2);
+        PDCTag.set(meta, "MCPetsMenu;equipment");
 
         it.setItemMeta(meta);
 
+        return it;
+    }
+
+    private static ItemStack equipmentRuneSlot() {
+        ItemStack it = new ItemStack(Material.GOLD_NUGGET);
+        ItemMeta meta = it.getItemMeta();
+        if (meta != null) {
+            meta.displayName(Utils.toComponent("§dĐá Phép §7(Rune)"));
+            meta.lore(Utils.toComponents("§7Kéo và thả Đá Phép vào đây để trang bị."));
+            it.setItemMeta(meta);
+        }
+        return it;
+    }
+
+    private static ItemStack equipmentArmorSlot() {
+        ItemStack it = new ItemStack(Material.GOLD_NUGGET);
+        ItemMeta meta = it.getItemMeta();
+        if (meta != null) {
+            meta.displayName(Utils.toComponent("§aGiáp Thú Cưng §7(Armor)"));
+            meta.lore(Utils.toComponents("§7Kéo và thả Giáp Thú Cưng vào đây để trang bị."));
+            it.setItemMeta(meta);
+        }
+        return it;
+    }
+
+    private static ItemStack equipmentBagSlot() {
+        ItemStack it = new ItemStack(Material.GOLD_NUGGET);
+        ItemMeta meta = it.getItemMeta();
+        if (meta != null) {
+            meta.displayName(Utils.toComponent("§6Túi Thú Cưng §7(Bag)"));
+            meta.lore(Utils.toComponents("§7Kéo và thả Túi Thú Cưng vào đây để trang bị."));
+            it.setItemMeta(meta);
+        }
         return it;
     }
 

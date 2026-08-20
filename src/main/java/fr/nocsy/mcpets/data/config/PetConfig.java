@@ -180,6 +180,7 @@ public class PetConfig extends AbstractConfig {
         } else {
             pet.setMountable(getConfig().getBoolean("Mountable"));
         }
+        pet.setDisableDirectRightClickMount(getConfig().getBoolean("DisableDirectRightClickMount", false));
         if (mountType == null) mountType = "walking";
         pet.setDespawnOnDismount(despawnOnDismount);
         pet.setAutoRide(autoRide);
@@ -322,6 +323,9 @@ public class PetConfig extends AbstractConfig {
             final int inventoryExtension = Optional.of(getConfig().getInt(key + ".InventoryExtension")).orElse(0);
             final String levelName = getConfig().getString(key + ".Name");
             final double expThreshold = getConfig().getDouble(key + ".ExperienceThreshold");
+            final int requiredPlayerLevel = getConfig().get(key + ".RequiredPlayerLevel") != null
+                    ? getConfig().getInt(key + ".RequiredPlayerLevel")
+                    : getConfig().getInt(key + ".RequiredLevel", 0);
             String announcement = null;
             PetAnnouncement announcementType = null;
             final String mythicSkill = Optional.ofNullable(getConfig().getString(key + ".Announcement.Skill")).orElse(null);
@@ -354,6 +358,7 @@ public class PetConfig extends AbstractConfig {
                     inventoryExtension,
                     levelName,
                     expThreshold,
+                    requiredPlayerLevel,
                     announcement,
                     announcementType,
                     mythicSkill);
