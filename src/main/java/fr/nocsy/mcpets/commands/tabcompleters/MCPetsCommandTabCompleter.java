@@ -67,14 +67,17 @@ public class MCPetsCommandTabCompleter implements TabCompleter {
                     completed.add("petFood");
                     completed.add("category");
                     completed.add("debug");
+                    completed.add("egg");
+                    completed.add("unlock");
+                    completed.add("lock");
                 }
 
                 else if (args.length == 2) {
                     switch (args[0].toLowerCase()) {
-                        case "spawn", "signalstick":
+                        case "spawn", "signalstick", "egg":
                             completed.addAll(Pet.getObjectPets().stream().map(Pet::getId).toList());
                             break;
-                        case "open": case "inventory", "revoke":
+                        case "open": case "inventory", "revoke", "unlock", "lock":
                             completed.addAll(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
                             break;
                         case "item":
@@ -100,10 +103,10 @@ public class MCPetsCommandTabCompleter implements TabCompleter {
 
                 else if (args.length == 3) {
                     switch (args[0].toLowerCase()) {
-                        case "spawn", "category":
+                        case "spawn", "category", "egg":
                             completed.addAll(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
                             break;
-                        case "signalstick", "clearstats":
+                        case "signalstick", "clearstats", "unlock", "lock":
                             completed.addAll(Pet.getObjectPets().stream().map(Pet::getId).toList());
                             break;
                         case "inventory":

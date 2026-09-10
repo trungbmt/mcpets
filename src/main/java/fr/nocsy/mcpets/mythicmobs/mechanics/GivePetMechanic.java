@@ -24,7 +24,7 @@ public class GivePetMechanic extends SkillMechanic implements ITargetedEntitySki
     private final String petId;
 
     public GivePetMechanic(MythicMechanicLoadEvent event) {
-        super(event.getContainer().getManager(), event.getContainer().getFile());
+        super(event.getContainer().getManager(), event.getContainer().getFile(), event.getConfig().getLine(), event.getConfig());
 
         MythicLineConfig config = event.getConfig();
 

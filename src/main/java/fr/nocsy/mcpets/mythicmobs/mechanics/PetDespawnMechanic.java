@@ -17,7 +17,7 @@ import io.lumine.mythic.bukkit.events.MythicMechanicLoadEvent;
 public class PetDespawnMechanic extends SkillMechanic implements ITargetedEntitySkill {
 
     public PetDespawnMechanic(MythicMechanicLoadEvent event) {
-        super(event.getContainer().getManager(), event.getContainer().getFile());
+        super(event.getContainer().getManager(), event.getContainer().getFile(), event.getConfig().getLine(), event.getConfig());
     }
 
     @Override

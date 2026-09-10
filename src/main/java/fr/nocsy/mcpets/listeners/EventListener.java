@@ -29,6 +29,7 @@ public class EventListener implements Listener {
         listeners.add(new MountWallClipListener());
 
         listeners.add(new LivingPetsListener());
+        listeners.add(new PetEggListener());
 
         listeners.add(new MythicListener());
 

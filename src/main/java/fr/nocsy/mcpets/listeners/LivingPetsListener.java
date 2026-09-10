@@ -26,6 +26,7 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
@@ -74,20 +75,48 @@ public class LivingPetsListener implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.LOW)
     // handles the pet food events
-    public void petFoodPlayerEvent(PlayerInteractAtEntityEvent e) {
+    public void petFoodPlayerEvent(PlayerInteractEntityEvent e) {
+        if (e.getHand() != org.bukkit.inventory.EquipmentSlot.HAND) {
+            return;
+        }
+
         Player p = e.getPlayer();
         // Check if the player holds pet food
         ItemStack it = p.getInventory().getItemInMainHand();
         PetFood petFood = PetFood.getFromItem(it);
+        if (petFood == null) {
+            it = p.getInventory().getItemInOffHand();
+            petFood = PetFood.getFromItem(it);
+        }
+
+        Entity clicked = e.getRightClicked();
+        Pet pet = Pet.getFromEntity(clicked);
+
+        String msg1 = "§e[MCPets-Debug] §fPlayer: " + p.getName() + " RightClick: §6" + clicked.getType() + " §7(Name: " + clicked.getName() + " | CustomName: " + clicked.getCustomName() + ")";
+        String msg2 = "§e[MCPets-Debug] §fHeldItem: §b" + (it != null ? it.getType() : "AIR") + " §7| PetFood: §a" + (petFood != null ? petFood.getId() + " [Type: " + petFood.getType() + "]" : "NONE");
+        String msg3 = "§e[MCPets-Debug] §fHas AlmPet meta: §b" + clicked.hasMetadata("AlmPet") + " §7| Pet: §a" + (pet != null ? pet.getId() + " [Owner: " + pet.getOwner() + ", Prog: " + pet.getTamingProgress() + "]" : "NULL");
+
+        Bukkit.getConsoleSender().sendMessage(msg1);
+        Bukkit.getConsoleSender().sendMessage(msg2);
+        Bukkit.getConsoleSender().sendMessage(msg3);
+
+        if (p.isOp()) {
+            p.sendMessage(msg1);
+            p.sendMessage(msg2);
+            p.sendMessage(msg3);
+        }
+
         if (petFood != null) {
             // Check if the interacted mob is a pet
-            Pet pet = Pet.getFromEntity(e.getRightClicked());
             if (pet != null) {
                 // Check if the pet food is compatible with that pet
                 if (!petFood.isCompatibleWithPet(pet)) {
                     e.setCancelled(true);
+                    String msg = "§c[MCPets-Debug] Incompatible food: " + petFood.getId() + " with pet: " + pet.getId() + " (Allowed: " + petFood.getPetIds() + ")";
+                    Bukkit.getConsoleSender().sendMessage(msg);
+                    if (p.isOp()) p.sendMessage(msg);
                     Language.PET_DOESNT_EAT.sendMessage(p);
                     return;
                 }
@@ -143,6 +172,9 @@ public class LivingPetsListener implements Listener {
 
                     // Set the pet owner to the giver of food
                     pet.setOwner(p.getUniqueId());
+                    String msg = "§a[MCPets-Debug] Triggering PetTamedByPlayerEvent for: " + pet.getId();
+                    Bukkit.getConsoleSender().sendMessage(msg);
+                    if (p.isOp()) p.sendMessage(msg);
 
                     // Call the pet tamed by player event
                     PetTamedByPlayerEvent event = new PetTamedByPlayerEvent(pet, p, petFood);
@@ -152,6 +184,9 @@ public class LivingPetsListener implements Listener {
 
                 // The pet has already been tamed, so let's do nothing
                 else {
+                    String msg = "§c[MCPets-Debug] Already tamed or conditions not met. Owner: " + pet.getOwner() + " | Prog: " + pet.getTamingProgress();
+                    Bukkit.getConsoleSender().sendMessage(msg);
+                    if (p.isOp()) p.sendMessage(msg);
                     Language.PET_ALREADY_TAMED.sendMessage(p);
                 }
             }
@@ -393,8 +428,15 @@ public class LivingPetsListener implements Listener {
         Pet pet = e.getPet();
         PetFood petFood = e.getPetFood();
 
+        boolean applied = petFood.apply(pet, e.getPlayer());
+        String msg = "§e[MCPets-Debug] taming event: petFood.apply() = " + applied + " | TamingProgress = " + pet.getTamingProgress();
+        Bukkit.getConsoleSender().sendMessage(msg);
+        if (e.getPlayer() != null && e.getPlayer().isOp()) {
+            e.getPlayer().sendMessage(msg);
+        }
+
         // We try to apply the pet food but if it failed we stop there
-        if (petFood.apply(pet, e.getPlayer()))
+        if (applied)
             petFood.consume(e.getPlayer());
         else
             return;

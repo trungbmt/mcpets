@@ -22,7 +22,7 @@ public class PetFollowMechanic extends SkillMechanic implements ITargetedEntityS
     private final boolean follow;
 
     public PetFollowMechanic(MythicMechanicLoadEvent event) {
-        super(event.getContainer().getManager(), event.getContainer().getFile());
+        super(event.getContainer().getManager(), event.getContainer().getFile(), event.getConfig().getLine(), event.getConfig());
 
         MythicLineConfig config = event.getConfig();
 

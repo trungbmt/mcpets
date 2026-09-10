@@ -28,7 +28,7 @@ public class SetPetMechanic extends SkillMechanic implements ITargetedEntitySkil
     private final boolean mustHavePermission;
 
     public SetPetMechanic(MythicMechanicLoadEvent event) {
-        super(event.getContainer().getManager(), event.getContainer().getFile());
+        super(event.getContainer().getManager(), event.getContainer().getFile(), event.getConfig().getLine(), event.getConfig());
 
         MythicLineConfig config = event.getConfig();
 

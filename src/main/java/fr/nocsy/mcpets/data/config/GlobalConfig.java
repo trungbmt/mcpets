@@ -97,6 +97,10 @@ public class GlobalConfig extends AbstractConfig {
     private String tamingColorDone;
     @Getter
     private String tamingColorLeft;
+    @Getter
+    private double tamingEggDropChance = 0.5;
+    @Getter
+    private String tamingEggMmoItemType = "CONSUMABLE";
 
     @Getter
     private boolean disableMySQL;
@@ -306,11 +310,18 @@ public class GlobalConfig extends AbstractConfig {
         experienceColorDone = getConfig().getString("Experience.ColorDone");
         experienceColorLeft = getConfig().getString("Experience.ColorLeft");
 
+        double expBase = getConfig().getDouble("Experience.Formula.BaseExp", 50.0);
+        double expExponent = getConfig().getDouble("Experience.Formula.Exponent", 1.45);
+        double expLinear = getConfig().getDouble("Experience.Formula.LinearModifier", 25.0);
+        fr.nocsy.mcpets.data.livingpets.PetExpTable.configure(expBase, expExponent, expLinear);
+
         tamingAnnouncementType = PetAnnouncement.get(getConfig().getString("Taming.AnnouncementType"));
         tamingBarSize = getConfig().getInt("Taming.BarSize");
         tamingSymbol = getConfig().getString("Taming.Symbol");
         tamingColorDone = getConfig().getString("Taming.ColorDone");
         tamingColorLeft = getConfig().getString("Taming.ColorLeft");
+        tamingEggDropChance = getConfig().getDouble("Taming.EggDropChanceIfAlreadyOwned", 0.5);
+        tamingEggMmoItemType = getConfig().getString("Taming.EggMMOItemType", "CONSUMABLE");
 
         disableMySQL = getConfig().getBoolean("DisableMySQL");
         MySQL_Prefix = getConfig().getString("MySQL.Prefix");

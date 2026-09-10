@@ -21,6 +21,7 @@ import fr.nocsy.mcpets.utils.debug.Debugger;
 import fr.nocsy.mcpets.data.config.FormatArg;
 import fr.nocsy.mcpets.data.config.ItemsListConfig;
 import fr.nocsy.mcpets.data.config.PetFoodConfig;
+import fr.nocsy.mcpets.data.sql.PlayerData;
 
 import com.nexomc.nexo.api.NexoItems;
 import com.nexomc.nexo.items.ItemBuilder;
@@ -230,16 +231,38 @@ public class PetFood {
      * @return value stating whether the food could be applied
      */
     public boolean apply(Pet pet, Player p) {
-        if (pet == null) return false;
+        if (pet == null) {
+            String msg = "§c[MCPets-Debug] PetFood.apply failed: pet is null";
+            Bukkit.getConsoleSender().sendMessage(msg);
+            if (p != null && p.isOp()) p.sendMessage(msg);
+            return false;
+        }
 
-        if (waitingListApply.contains(pet.getOwner())) return false;
+        if (waitingListApply.contains(pet.getOwner())) {
+            String msg = "§c[MCPets-Debug] PetFood.apply failed: owner in waiting list";
+            Bukkit.getConsoleSender().sendMessage(msg);
+            if (p != null && p.isOp()) p.sendMessage(msg);
+            return false;
+        }
 
-        if (type == null) return false;
+        if (type == null) {
+            String msg = "§c[MCPets-Debug] PetFood.apply failed: type is null";
+            Bukkit.getConsoleSender().sendMessage(msg);
+            if (p != null && p.isOp()) p.sendMessage(msg);
+            return false;
+        }
 
-        if (!isCompatibleWithPet(pet)) return false;
+        if (!isCompatibleWithPet(pet)) {
+            String msg = "§c[MCPets-Debug] PetFood.apply failed: food " + id + " incompatible with pet " + pet.getId() + ". Allowed: " + petIds;
+            Bukkit.getConsoleSender().sendMessage(msg);
+            if (p != null && p.isOp()) p.sendMessage(msg);
+            return false;
+        }
 
         int foodCooldown = getRemainingCooldownInSeconds(pet);
         if (foodCooldown > 0) {
+            String msg = "§c[MCPets-Debug] PetFood.apply failed: on cooldown for " + foodCooldown + "s";
+            Bukkit.getConsoleSender().sendMessage(msg);
             Debugger.send("§7NOT applying pet food §6" + id + "§7 to §6" + pet.getId() + "§7 because it's on cooldown for " + foodCooldown + "s more");
             Language.PET_FOOD_ON_COOLDOWN.sendMessageFormatted(p, new FormatArg("%timeleft%", foodCooldown));
             return false;
@@ -248,6 +271,9 @@ public class PetFood {
         // says whether the petfood was triggered or not
         boolean triggered = false;
 
+        String applyMsg = "§a[MCPets-Debug] Applying pet food: " + id + " to " + pet.getId() + " [Type: " + type.getType() + " | Power: " + power + " | Operator: " + operator + "]";
+        Bukkit.getConsoleSender().sendMessage(applyMsg);
+        if (p != null && p.isOp()) p.sendMessage(applyMsg);
         Debugger.send("§7Applying pet food §6" + id + "§7 to §6" + pet.getId() + "§7 with type §a" + type.getType());
 
         PetStats stats = pet.getPetStats();
@@ -310,12 +336,17 @@ public class PetFood {
                     return false;
                 }
 
-                if (p.hasPermission(unlockedPetObject.getPermission())) {
+                if (unlockedPetObject.isUnlockedBy(p)) {
                     Debugger.send("§7The player §c" + p.getName() + "§7 tried to unlock a pet using an unlock item but they already own the pet.");
                     Language.PETUNLOCKED_ALREADY.sendMessageFormatted(p, new FormatArg("%petName%", unlockedPetObject.getIcon().getItemMeta().getDisplayName()));
                     return false;
                 }
 
+                PlayerData pd = PlayerData.get(p.getUniqueId());
+                if (pd != null) {
+                    pd.unlockPet(unlockedPetObject.getId());
+                    pd.save();
+                }
                 Utils.givePermission(p.getUniqueId(), unlockedPetObject.getPermission());
                 Language.PETUNLOCKED.sendMessageFormatted(p, new FormatArg("%petName%", unlockedPetObject.getIcon().getItemMeta().getDisplayName()));
                 triggered = true;
@@ -357,18 +388,31 @@ public class PetFood {
      * Get the pet food object from the item stack if it represents one
      */
     public static PetFood getFromItem(ItemStack handItem) {
-        if (handItem == null || handItem.getItemMeta() == null) return null;
+        if (handItem == null) return null;
 
-        PetFood resultFood = null;
         for (PetFood petFoods : PetFoodConfig.getInstance().list()) {
 
-            if (petFoods == null || petFoods.getItemStack() == null || petFoods.getItemStack().getItemMeta() == null) {
+            if (petFoods == null || petFoods.getItemStack() == null) {
                 continue;
             }
 
-            if (petFoods.getItemStack().isSimilar(handItem)) {
-                resultFood = petFoods;
-                break;
+            // Check if it's default MC item (match material directly if defaultMCItem)
+            if (petFoods.isDefaultMCItem() && handItem.getType() == petFoods.getItemStack().getType()) {
+                // If it's a default MC material and hand item has no custom MMOItems/ItemsAdder/Nexo tags
+                if (MCPets.isItemsAdderLoaded() && CustomStack.byItemStack(handItem) != null) {
+                    continue;
+                }
+                if (MCPets.isMMOItemsLoaded()) {
+                    try {
+                        if (net.Indyuce.mmoitems.MMOItems.getType(handItem) != null) {
+                            continue;
+                        }
+                    } catch (Exception ignored) {}
+                }
+                if (MCPets.checkNexo() && NexoItems.idFromItem(handItem) != null) {
+                    continue;
+                }
+                return petFoods;
             }
 
             // find ItemsAdder Items
@@ -383,15 +427,13 @@ public class PetFood {
 
                     // check their id is same
                     if (handId.equals(foodId)) {
-                        resultFood = petFoods;
-                        break;
+                        return petFoods;
                     }
                 }
             }
 
             if (MCPets.checkNexo() && NexoItems.isSameId(handItem, petFoods.getItemStack())) {
-                resultFood = petFoods;
-                break;
+                return petFoods;
             }
 
             // find MMOItems Items
@@ -405,8 +447,7 @@ public class PetFood {
                             if (foodItemId.equalsIgnoreCase("mmoitems:" + handMmoType + ":" + handMmoId)
                                     || foodItemId.equalsIgnoreCase("mmoitem:" + handMmoType + ":" + handMmoId)
                                     || foodItemId.equalsIgnoreCase(handMmoType + ":" + handMmoId)) {
-                                resultFood = petFoods;
-                                break;
+                                return petFoods;
                             }
                         }
 
@@ -414,16 +455,19 @@ public class PetFood {
                             String foodMmoType = net.Indyuce.mmoitems.MMOItems.getTypeName(petFoods.getItemStack());
                             String foodMmoId = net.Indyuce.mmoitems.MMOItems.getID(petFoods.getItemStack());
                             if (foodMmoType != null && foodMmoId != null && handMmoType.equalsIgnoreCase(foodMmoType) && handMmoId.equalsIgnoreCase(foodMmoId)) {
-                                resultFood = petFoods;
-                                break;
+                                return petFoods;
                             }
                         }
                     }
                 } catch (Exception ignored) {}
             }
+
+            if (handItem.getItemMeta() != null && petFoods.getItemStack().getItemMeta() != null && petFoods.getItemStack().isSimilar(handItem)) {
+                return petFoods;
+            }
         }
 
-        return resultFood;
+        return null;
     }
 
     /**

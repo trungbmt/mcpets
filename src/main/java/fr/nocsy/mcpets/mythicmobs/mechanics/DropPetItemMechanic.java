@@ -28,7 +28,7 @@ public class DropPetItemMechanic extends SkillMechanic implements ITargetedEntit
     private final float percentage;
 
     public DropPetItemMechanic(MythicMechanicLoadEvent event) {
-        super(event.getContainer().getManager(), event.getContainer().getFile());
+        super(event.getContainer().getManager(), event.getContainer().getFile(), event.getConfig().getLine(), event.getConfig());
 
         MythicLineConfig config = event.getConfig();
 

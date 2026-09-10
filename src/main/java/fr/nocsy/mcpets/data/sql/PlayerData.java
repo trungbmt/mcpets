@@ -27,6 +27,9 @@ public class PlayerData {
     @Getter
     @Setter
     private String lastActivePet;
+    @Getter
+    @Setter
+    private java.util.Set<String> unlockedPets = ConcurrentHashMap.newKeySet();
 
     @Setter
     @Getter
@@ -58,6 +61,7 @@ public class PlayerData {
                 data.setMapOfRegisteredNames(pdn.mapOfRegisteredNames);
                 data.setMapOfRegisteredInventories(pdn.mapOfRegisteredInventories);
                 data.setLastActivePet(pdn.getLastActivePet());
+                data.setUnlockedPets(pdn.getUnlockedPets());
                 registeredData.put(owner, data);
 
                 return data;
@@ -163,6 +167,34 @@ public class PlayerData {
     public void reload() {
         if (!Databases.loadData()) {
             PlayerDataNoDatabase.get(uuid).reload();
+        }
+    }
+
+    public boolean isPetUnlocked(String petId) {
+        if (petId == null) return false;
+        if (!GlobalConfig.getInstance().isDatabaseSupport()) {
+            return PlayerDataNoDatabase.get(uuid).isPetUnlocked(petId);
+        }
+        return unlockedPets.contains(petId.toLowerCase().trim());
+    }
+
+    public void unlockPet(String petId) {
+        if (petId == null) return;
+        if (!GlobalConfig.getInstance().isDatabaseSupport()) {
+            PlayerDataNoDatabase.get(uuid).unlockPet(petId);
+        } else {
+            unlockedPets.add(petId.toLowerCase().trim());
+            save();
+        }
+    }
+
+    public void lockPet(String petId) {
+        if (petId == null) return;
+        if (!GlobalConfig.getInstance().isDatabaseSupport()) {
+            PlayerDataNoDatabase.get(uuid).lockPet(petId);
+        } else {
+            unlockedPets.remove(petId.toLowerCase().trim());
+            save();
         }
     }
 }

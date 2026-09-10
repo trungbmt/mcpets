@@ -47,6 +47,7 @@ import fr.nocsy.mcpets.events.PetDespawnEvent;
 import fr.nocsy.mcpets.events.PetSpawnedEvent;
 import fr.nocsy.mcpets.data.config.GlobalConfig;
 import fr.nocsy.mcpets.data.livingpets.PetLevel;
+import fr.nocsy.mcpets.data.livingpets.PetPhase;
 import fr.nocsy.mcpets.data.livingpets.PetStats;
 import fr.nocsy.mcpets.events.PetCastSkillEvent;
 import fr.nocsy.mcpets.events.EntityMountPetEvent;
@@ -100,6 +101,14 @@ public class Pet implements Cloneable {
     @Getter
     @Setter
     private List<PetLevel> petLevels;
+
+    @Getter
+    @Setter
+    private List<PetPhase> petPhases = new ArrayList<>();
+
+    @Getter
+    @Setter
+    private int maxLevel = 100;
 
     @Setter
     @Getter
@@ -188,6 +197,14 @@ public class Pet implements Cloneable {
     @Getter
     @Setter
     private boolean enableSignalStickFromMenu;
+
+    @Getter
+    @Setter
+    private String eggMmoItemType = "CONSUMABLE";
+
+    @Getter
+    @Setter
+    private String eggMmoItemId;
 
     private Map<String, Long> petFoodEatenTimestamps;
 
@@ -521,14 +538,14 @@ public class Pet implements Cloneable {
     }
 
     /**
-     * List of pets available for the specified player (using permissions)
+     * List of pets available for the specified player (using permissions and unlocked status)
      */
     public static List<Pet> getAvailablePets(final Player p) {
         final ArrayList<Pet> pets = new ArrayList<>();
 
         for (final Pet pet : objectPets) {
             if (pet.isCheckPermission()) {
-                if (p.hasPermission(pet.getPermission())) {
+                if (pet.has(p)) {
                     final Pet updatedPet = pet.copy();
                     updatedPet.setOwner(p.getUniqueId());
                     updatedPet.setPetStats();
@@ -586,27 +603,107 @@ public class Pet implements Cloneable {
 
             // If taming is complete, then give the access to the owner
             if (event.isTamingComplete()) {
-                // Set up the pet stats
-                setPetStats();
-                // Give the access
-                Utils.givePermission(owner, permission);
-                // Activate the pet in MCPets, coz so far it was just following the owner
-                changeActiveMobTo(activeMob, owner, true, PetDespawnReason.REPLACED);
+                final Player player = (owner != null) ? Bukkit.getPlayer(owner) : null;
+                final Location spawnLoc = (activeMob != null && activeMob.getEntity() != null)
+                        ? activeMob.getEntity().getBukkitEntity().getLocation().clone()
+                        : (player != null ? player.getLocation() : null);
 
-                // Set the health at the top after taming
-                new BukkitRunnable() {
-                    @Override
-                    public void run() {
-                        petStats.refreshMaxHealth();
-                        petStats.setHealth(petStats.getCurrentLevel().getMaxHealth());
-                    }
-                }.runTaskLater(MCPets.getInstance(), 2L);
-                final Skill tamingOverSkillMM = Utils.getSkill(tamingOverSkill);
-                if (tamingOverSkillMM != null) {
+                PlayerData pd = (owner != null) ? PlayerData.get(owner) : null;
+                boolean alreadyOwned = pd != null && pd.isPetUnlocked(this.id);
+
+                // Completely remove the temporary wild mob entity and its model
+                if (activeMob != null) {
                     try {
-                        tamingOverSkillMM.execute(new SkillMetadataImpl(SkillTriggers.CUSTOM, activeMob, activeMob.getEntity()));
-                    } catch (final Exception ignored) {
+                        if (activeMob.getEntity() != null) {
+                            MCPets.getModeler().removeModel(activeMob.getEntity().getUniqueId());
+                            if (activeMob.getEntity().getBukkitEntity() != null) {
+                                activeMob.getEntity().getBukkitEntity().remove();
+                            }
+                            activeMob.getEntity().remove();
+                        }
+                        activeMob.despawn();
+                        activeMob.remove();
+                    } catch (final Throwable ignored) {}
+                    activeMob = null;
+                }
+
+                String petDisplayName = (getIcon() != null && getIcon().hasItemMeta() && getIcon().getItemMeta().hasDisplayName())
+                        ? getIcon().getItemMeta().getDisplayName() : this.id;
+
+                if (alreadyOwned) {
+                    // CASE 1: Player ALREADY OWNS this pet!
+                    // Do NOT spawn a duplicate pet! Roll for Pet Egg drop (configurable chance)
+                    double roll = Math.random();
+                    double dropChance = GlobalConfig.getInstance().getTamingEggDropChance();
+
+                    if (player != null) {
+                        if (roll <= dropChance) {
+                            ItemStack egg = fr.nocsy.mcpets.data.livingpets.PetEggManager.getEggItem(this.id);
+                            if (egg != null) {
+                                HashMap<Integer, ItemStack> leftover = player.getInventory().addItem(egg);
+                                if (!leftover.isEmpty() && spawnLoc != null) {
+                                    leftover.values().forEach(item -> spawnLoc.getWorld().dropItemNaturally(spawnLoc, item));
+                                }
+                                player.sendMessage("§6[Thuần Phục] §aBạn đã sở hữu " + petDisplayName + "§a! Thuần phục thành công nhận được §e1x Trứng Thú Cưng §ađể giao dịch!");
+                                player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.2f);
+                                if (spawnLoc != null) {
+                                    spawnLoc.getWorld().spawnParticle(org.bukkit.Particle.HAPPY_VILLAGER, spawnLoc.clone().add(0, 1.0, 0), 25, 0.5, 0.5, 0.5, 0.1);
+                                }
+                            } else {
+                                player.sendMessage("§6[Thuần Phục] §aBạn đã thuần hóa thành công thú hoang dã!");
+                            }
+                        } else {
+                            player.sendMessage("§6[Thuần Phục] §eBạn đã sở hữu " + petDisplayName + "§e! Thú hoang dã đã được thuần hóa nhưng không để lại trứng.");
+                            player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f);
+                            if (spawnLoc != null) {
+                                spawnLoc.getWorld().spawnParticle(org.bukkit.Particle.SMOKE, spawnLoc.clone().add(0, 1.0, 0), 15, 0.4, 0.4, 0.4, 0.05);
+                            }
+                        }
                     }
+                } else {
+                    // CASE 2: First time taming this pet!
+                    if (pd != null) {
+                        pd.unlockPet(this.id);
+                        pd.save();
+                    }
+                    Utils.givePermission(owner, permission);
+                    setPetStats();
+
+                    // If the player already has an active pet, despawn it first to prevent duplicates
+                    if (player != null) {
+                        List<Pet> existingPets = Pet.getActivePetsForOwner(player.getUniqueId());
+                        for (Pet existing : new ArrayList<>(existingPets)) {
+                            if (existing != this && !existing.isMount()) {
+                                existing.despawn(PetDespawnReason.REPLACED);
+                            }
+                        }
+                    }
+
+                    // Auto-respawn the official pet MythicMob to refresh stats, Phase scale, AI and controllers
+                    if (player != null && spawnLoc != null) {
+                        this.checkPermission = false;
+                        spawn(player, spawnLoc);
+                        this.checkPermission = true;
+
+                        try {
+                            spawnLoc.getWorld().spawnParticle(org.bukkit.Particle.HEART, spawnLoc.clone().add(0, 1.0, 0), 15, 0.5, 0.5, 0.5, 0.1);
+                            player.playSound(spawnLoc, org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.2f);
+                            player.sendMessage("§a[Thuần Phục] §fChúc mừng! Bạn đã thuần phục thành công " + petDisplayName + "§f!");
+                        } catch (final Throwable ignored) {}
+                    }
+
+                    // Set the health at the top after taming
+                    new BukkitRunnable() {
+                        @Override
+                        public void run() {
+                            if (petStats != null) {
+                                petStats.refreshMaxHealth();
+                                if (petStats.getCurrentLevel() != null) {
+                                    petStats.setHealth(petStats.getCurrentLevel().getMaxHealth());
+                                }
+                            }
+                        }
+                    }.runTaskLater(MCPets.getInstance(), 2L);
                 }
             } else {
                 final Skill tamingProgressSkillMM = Utils.getSkill(tamingProgressSkill);
@@ -628,28 +725,45 @@ public class Pet implements Cloneable {
         petFoodEatenTimestamps.put(petFoodId, System.currentTimeMillis());
     }
 
+    public boolean hasLivingPhases() {
+        return (petPhases != null && !petPhases.isEmpty()) || (petLevels != null && !petLevels.isEmpty());
+    }
+
+    public PetPhase getPhase(int level) {
+        if (petPhases != null && !petPhases.isEmpty()) {
+            for (PetPhase phase : petPhases) {
+                if (phase.isLevelInRange(level)) return phase;
+            }
+            if (level < petPhases.get(0).getMinLevel()) return petPhases.get(0);
+            return petPhases.get(petPhases.size() - 1);
+        }
+        return new PetPhase("default", 1, "Phase 1", 1, maxLevel, 0, 40, 100, 0.2, 0.5, 1.0, 1.5, 1.0, 1.5, 1.0, 2.0, 15, 0, 0, null, null, null, 1.0);
+    }
+
     /**
      * Set up the pet stats if possible
      */
-    private void setPetStats() {
+    public void setPetStats() {
         // We do not set up pet stats if :
         // - The pet already has stats
-        // - The pet has no registered levels (it's not a living pet then)
-        if (petStats != null || petLevels == null || petLevels.isEmpty())
+        // - The pet has no registered phases or levels (it's not a living pet then)
+        if (petStats != null || !hasLivingPhases())
             return;
 
         // If it already has registered pet stats, then we just read them from the loaded ones
         // Else we create default pet stats that will serve as the base
         petStats = Optional.ofNullable(PetStats.get(id, owner)).orElseGet(() -> {
-            final PetStats start = new PetStats(this, 0, petLevels.getFirst().getMaxHealth(), petLevels.getFirst());
+            PetPhase firstPhase = getPhase(1);
+            final PetStats start = new PetStats(this, 0, firstPhase.getMinHealth(), 1);
             // We register the pet stats if we have new ones created
             PetStats.register(start);
             return start;
         });
 
-        if (petStats != null && petStats.getCurrentLevel() != null) {
-            if (petStats.getCurrentHealth() > 0 && petStats.getCurrentHealth() < petStats.getCurrentLevel().getMaxHealth()) {
-                petStats.setHealth(petStats.getCurrentLevel().getMaxHealth());
+        if (petStats != null) {
+            petStats.refreshMaxHealth();
+            if (petStats.getCurrentHealth() <= 0 || petStats.getCurrentHealth() < petStats.getMaxHealth()) {
+                petStats.setHealth(petStats.getMaxHealth());
             }
         }
     }
@@ -706,11 +820,11 @@ public class Pet implements Cloneable {
             }.runTaskLater(MCPets.getInstance(), 10L);
         }
 
-        // If we should check the permission
+        // If we should check the permission / unlock status
         if (checkPermission && owner != null &&
                 Bukkit.getPlayer(owner) != null &&
-                !Bukkit.getPlayer(owner).hasPermission(permission)) {
-            Debugger.send("§cUser is not allowed to spawn that pet.");
+                !isUnlockedBy(owner)) {
+            Debugger.send("§cUser is not allowed to spawn that pet: " + id);
             despawn(PetDespawnReason.DONT_HAVE_PERM);
             return NOT_ALLOWED;
         }
@@ -1328,10 +1442,24 @@ public class Pet implements Cloneable {
     }
 
     /**
+     * Check if the player has unlocked this pet
+     */
+    public boolean isUnlockedBy(final Player p) {
+        if (p == null) return false;
+        return isUnlockedBy(p.getUniqueId());
+    }
+
+    public boolean isUnlockedBy(final UUID uuid) {
+        if (uuid == null) return false;
+        PlayerData data = PlayerData.get(uuid);
+        return data != null && data.isPetUnlocked(this.id);
+    }
+
+    /**
      * Does the player have the access to the given pet ?
      */
     public boolean has(final Player p) {
-        return Utils.hasPermission(p.getUniqueId(), this.getPermission());
+        return isUnlockedBy(p);
     }
 
     /**
@@ -1440,6 +1568,8 @@ public class Pet implements Cloneable {
         final Pet pet = new Pet(id);
         pet.setPetStats(petStats);
         pet.setPetLevels(petLevels);
+        pet.setPetPhases(petPhases);
+        pet.setMaxLevel(maxLevel);
         pet.setMythicMobName(mythicMobName);
         pet.setPermission(permission);
         pet.setDistance(distance);
@@ -1461,6 +1591,8 @@ public class Pet implements Cloneable {
         if (activeMob != null) pet.setActiveMob(activeMob);
         pet.setSignals(signals);
         pet.setEnableSignalStickFromMenu(enableSignalStickFromMenu);
+        pet.setEggMmoItemType(eggMmoItemType);
+        pet.setEggMmoItemId(eggMmoItemId);
         return pet;
     }
 

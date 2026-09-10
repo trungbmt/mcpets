@@ -25,7 +25,7 @@ import io.lumine.mythic.bukkit.events.MythicMechanicLoadEvent;
 public class DropPetInventoryMechanic extends SkillMechanic implements ITargetedEntitySkill {
 
     public DropPetInventoryMechanic(MythicMechanicLoadEvent event) {
-        super(event.getContainer().getManager(), event.getContainer().getFile());
+        super(event.getContainer().getManager(), event.getContainer().getFile(), event.getConfig().getLine(), event.getConfig());
     }
 
     @Override

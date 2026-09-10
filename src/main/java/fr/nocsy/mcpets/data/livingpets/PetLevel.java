@@ -307,13 +307,25 @@ public class PetLevel {
         return damageModifier;
     }
 
+    public double getDamageModifier() {
+        return damageModifier;
+    }
+
     public double getFlatResistanceModifier() {
         double value = resistanceModifier;
         if (value == 0) return 10E-5;
         return value;
     }
 
+    public double getResistanceModifier() {
+        return getFlatResistanceModifier();
+    }
+
     public double getFlatPower() {
+        return power;
+    }
+
+    public double getPower() {
         return power;
     }
 

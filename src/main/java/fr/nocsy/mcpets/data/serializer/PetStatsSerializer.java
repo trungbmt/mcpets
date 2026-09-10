@@ -26,28 +26,34 @@ public class PetStatsSerializer {
     @Getter
     // Handles the levels
     private String levelId;
-    
+    @Getter
+    private int level;
+
     private PetStatsSerializer(String petId,
                               UUID petOwner,
                               double currentHealth,
                               double experience,
-                              String levelId) {
+                              String levelId,
+                              int level) {
         this.petId = petId;
         this.petOwner = petOwner;
         this.currentHealth = currentHealth;
         this.experience = experience;
         this.levelId = levelId;
+        this.level = level;
     }
 
     /**
      * Build the serializer from the pet stats instance
      */
     public static PetStatsSerializer build(@NotNull PetStats stats) {
+        String lvlId = stats.getCurrentLevel() != null ? stats.getCurrentLevel().getLevelId() : "default";
         return new PetStatsSerializer(stats.getPet().getId(),
                                     stats.getPet().getOwner(),
                                     stats.getCurrentHealth(),
                                     stats.getExperience(),
-                                    stats.getCurrentLevel().getLevelId());
+                                    lvlId,
+                                    stats.getLevel());
     }
 
     /**
@@ -60,14 +66,24 @@ public class PetStatsSerializer {
         Pet pet = template.clone();
         pet.setOwner(petOwner);
 
-        PetLevel currentLevel = pet.getPetLevels().stream()
-                .filter(level -> level.getLevelId().equals(levelId))
-                .findFirst()
-                .orElse(null);
-        if (currentLevel == null)
-            return null;
+        int resolvedLevel = level;
+        if (resolvedLevel <= 0) {
+            if (experience > 0) {
+                resolvedLevel = fr.nocsy.mcpets.data.livingpets.PetExpTable.getLevelFromTotalExp(experience, pet.getMaxLevel());
+            } else if (levelId != null && !levelId.isEmpty() && pet.getPetLevels() != null && !pet.getPetLevels().isEmpty()) {
+                for (int i = 0; i < pet.getPetLevels().size(); i++) {
+                    if (pet.getPetLevels().get(i).getLevelId().equalsIgnoreCase(levelId)) {
+                        resolvedLevel = i + 1;
+                        break;
+                    }
+                }
+                if (resolvedLevel <= 0) resolvedLevel = 1;
+            } else {
+                resolvedLevel = 1;
+            }
+        }
 
-        return new PetStats(pet, experience, currentHealth, currentLevel);
+        return new PetStats(pet, experience, currentHealth, resolvedLevel);
     }
 
     /**

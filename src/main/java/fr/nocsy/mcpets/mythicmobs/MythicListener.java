@@ -42,4 +42,102 @@ public class MythicListener implements Listener {
         });
     }
 
+    @EventHandler
+    public void onMythicMechanicLoad(io.lumine.mythic.bukkit.events.MythicMechanicLoadEvent event) {
+        String name = event.getMechanicName();
+        if (name == null) return;
+
+        String cleanName = name.toLowerCase();
+        if (cleanName.startsWith("mcpets:")) {
+            cleanName = cleanName.substring("mcpets:".length());
+        }
+
+        switch (cleanName) {
+            case "setlivingpet":
+            case "set_living_pet":
+            case "livingpet":
+                event.register(new fr.nocsy.mcpets.mythicmobs.mechanics.SetLivingPetMechanic(event));
+                Bukkit.getConsoleSender().sendMessage("§a[MCPets] Registered Mythic mechanic: " + name);
+                break;
+            case "setpet":
+                event.register(new fr.nocsy.mcpets.mythicmobs.mechanics.SetPetMechanic(event));
+                break;
+            case "petfollow":
+                event.register(new fr.nocsy.mcpets.mythicmobs.mechanics.PetFollowMechanic(event));
+                break;
+            case "petbuff":
+                event.register(new fr.nocsy.mcpets.mythicmobs.mechanics.PetBuffMechanic(event));
+                break;
+            case "petdamage":
+                event.register(new fr.nocsy.mcpets.mythicmobs.mechanics.PetDamageMechanic(event));
+                break;
+            case "petdespawn":
+                event.register(new fr.nocsy.mcpets.mythicmobs.mechanics.PetDespawnMechanic(event));
+                break;
+            case "petexperience":
+            case "petexp":
+                event.register(new fr.nocsy.mcpets.mythicmobs.mechanics.PetExperienceMechanic(event));
+                break;
+            case "petname":
+                event.register(new fr.nocsy.mcpets.mythicmobs.mechanics.PetNameMechanic(event));
+                break;
+            case "givepet":
+                event.register(new fr.nocsy.mcpets.mythicmobs.mechanics.GivePetMechanic(event));
+                break;
+            case "droppetinventory":
+                event.register(new fr.nocsy.mcpets.mythicmobs.mechanics.DropPetInventoryMechanic(event));
+                break;
+            case "droppetitem":
+                event.register(new fr.nocsy.mcpets.mythicmobs.mechanics.DropPetItemMechanic(event));
+                break;
+            case "evolvepet":
+                event.register(new fr.nocsy.mcpets.mythicmobs.mechanics.EvolvePetMechanic(event));
+                break;
+        }
+    }
+
+    @EventHandler
+    public void onMythicConditionLoad(io.lumine.mythic.bukkit.events.MythicConditionLoadEvent event) {
+        String name = event.getConditionName();
+        if (name == null) return;
+
+        String cleanName = name.toLowerCase();
+        if (cleanName.startsWith("mcpets:")) {
+            cleanName = cleanName.substring("mcpets:".length());
+        }
+
+        switch (cleanName) {
+            case "petexperience":
+            case "petexp":
+                event.register(new fr.nocsy.mcpets.mythicmobs.conditions.PetExperienceCondition(event));
+                break;
+            case "pettaming":
+            case "taming":
+                event.register(new fr.nocsy.mcpets.mythicmobs.conditions.PetTamingCondition(event));
+                break;
+        }
+    }
+
+    @EventHandler
+    public void onMythicTargeterLoad(io.lumine.mythic.bukkit.events.MythicTargeterLoadEvent event) {
+        String name = event.getTargeterName();
+        if (name == null) return;
+
+        String cleanName = name.toLowerCase();
+        if (cleanName.startsWith("mcpets:")) {
+            cleanName = cleanName.substring("mcpets:".length());
+        }
+
+        switch (cleanName) {
+            case "petowner":
+            case "pet_owner":
+                event.register(new fr.nocsy.mcpets.mythicmobs.targeters.TargeterPetOwner(event));
+                break;
+            case "petfromowner":
+            case "pet_from_owner":
+                event.register(new fr.nocsy.mcpets.mythicmobs.targeters.TargeterPetFromOwner(event));
+                break;
+        }
+    }
 }
+

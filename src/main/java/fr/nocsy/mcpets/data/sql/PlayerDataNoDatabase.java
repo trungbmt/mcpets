@@ -10,6 +10,7 @@ import lombok.Setter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -28,6 +29,9 @@ public class PlayerDataNoDatabase extends AbstractConfig {
     @Getter
     @Setter
     private String lastActivePet;
+    @Getter
+    @Setter
+    public Set<String> unlockedPets = ConcurrentHashMap.newKeySet();
 
     private PlayerDataNoDatabase(UUID uuid) {
         this.uuid = uuid;
@@ -58,6 +62,8 @@ public class PlayerDataNoDatabase extends AbstractConfig {
             getConfig().set("Equipment", new ArrayList<String>());
         if (getConfig().get("LastActivePet") == null)
             getConfig().set("LastActivePet", "");
+        if (getConfig().get("UnlockedPets") == null)
+            getConfig().set("UnlockedPets", new ArrayList<String>());
 
         reload();
     }
@@ -108,6 +114,8 @@ public class PlayerDataNoDatabase extends AbstractConfig {
 
         getConfig().set("Equipment", serializedEquipMap);
 
+        getConfig().set("UnlockedPets", new ArrayList<>(unlockedPets));
+
         getConfig().set("LastActivePet", lastActivePet);
         super.save();
     }
@@ -150,6 +158,30 @@ public class PlayerDataNoDatabase extends AbstractConfig {
             PetInventory.unserialize(seria, uuid);
         }
 
+        unlockedPets.clear();
+        for (String petId : getConfig().getStringList("UnlockedPets")) {
+            if (petId != null && !petId.trim().isEmpty()) {
+                unlockedPets.add(petId.toLowerCase().trim());
+            }
+        }
+
         lastActivePet = getConfig().getString("LastActivePet");
+    }
+
+    public boolean isPetUnlocked(String petId) {
+        if (petId == null) return false;
+        return unlockedPets.contains(petId.toLowerCase().trim());
+    }
+
+    public void unlockPet(String petId) {
+        if (petId == null) return;
+        unlockedPets.add(petId.toLowerCase().trim());
+        save();
+    }
+
+    public void lockPet(String petId) {
+        if (petId == null) return;
+        unlockedPets.remove(petId.toLowerCase().trim());
+        save();
     }
 }

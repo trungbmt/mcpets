@@ -32,22 +32,44 @@ public class PlaceholderAPICompat extends PlaceholderExpansion {
                     ? stats.getCurrentHealth() : pet.getActiveMob().getEntity().getHealth()
             ));
             case "PET_MAX_HEALTH" -> String.valueOf(Math.round(stats != null
-                    ? stats.getCurrentLevel().getMaxHealth() : pet.getActiveMob().getEntity().getMaxHealth()
+                    ? stats.getMaxHealth() : pet.getActiveMob().getEntity().getMaxHealth()
             ));
             case "PET_ICON_NAME" -> pet.getIcon() != null
                     ? pet.getIcon().getItemMeta().getDisplayName()
                     : "No icon name found.";
+            case "PET_LEVEL" -> stats != null
+                    ? String.valueOf(stats.getLevel())
+                    : "1";
+            case "PET_MAX_LEVEL" -> String.valueOf(pet.getMaxLevel());
+            case "PET_PHASE", "PET_PHASE_INDEX" -> stats != null
+                    ? String.valueOf(stats.getCurrentPhaseIndex())
+                    : "1";
+            case "PET_PHASE_NAME" -> stats != null
+                    ? stats.getCurrentPhase().getName()
+                    : "Phase 1";
             case "PET_LEVEL_NAME" -> stats != null
                     ? stats.getCurrentLevel().getLevelName()
                     : "Level not found: Pet is not a living pet.";
             case "PET_LEVEL_INDEX" -> stats != null
-                    ? String.valueOf(stats.getCurrentLevel().getLevelId())
+                    ? String.valueOf(stats.getCurrentLevelIndex())
                     : "Level not found: Pet is not a living pet.";
             case "PET_EXP" -> stats != null
                     ? String.valueOf(Math.round(stats.getExperience()))
                     : "Exp not found: Pet is not a living pet.";
-            case "PET_OWNER_NAME" -> Bukkit.getPlayer(pet.getOwner()).getName();
-            case "PET_OWNER_UUID" -> pet.getOwner().toString();
+            case "PET_EXP_REQ", "PET_EXP_REQUIRED" -> stats != null
+                    ? String.valueOf(Math.round(fr.nocsy.mcpets.data.livingpets.PetExpTable.getExpForNextLevel(stats.getLevel())))
+                    : "0";
+            case "PET_EXP_PERCENT" -> {
+                if (stats == null) yield "0%";
+                if (stats.getLevel() >= pet.getMaxLevel()) yield "100%";
+                double curBase = fr.nocsy.mcpets.data.livingpets.PetExpTable.getTotalExpToReach(stats.getLevel());
+                double nextBase = fr.nocsy.mcpets.data.livingpets.PetExpTable.getTotalExpToReach(stats.getLevel() + 1);
+                double ratio = (stats.getExperience() - curBase) / Math.max(1.0, nextBase - curBase);
+                int pct = Math.clamp((int)(ratio * 100), 0, 100);
+                yield pct + "%";
+            }
+            case "PET_OWNER_NAME" -> Bukkit.getPlayer(pet.getOwner()) != null ? Bukkit.getPlayer(pet.getOwner()).getName() : "";
+            case "PET_OWNER_UUID" -> pet.getOwner() != null ? pet.getOwner().toString() : "";
             case "PET_POWER" -> stats != null
                     ? String.valueOf(Math.round(stats.getPower()))
                     : "Power not found: Pet is not a living pet.";
@@ -57,8 +79,8 @@ public class PlaceholderAPICompat extends PlaceholderExpansion {
             case "PET_RESISTANCE_MODIFIER" -> stats != null
                     ? String.valueOf(Math.round(stats.getResistanceModifier()))
                     : "Resistance modifier not found: Pet is not a living pet.";
-            case "PET_EQUIPMENT_DAMAGE" -> String.valueOf(fr.nocsy.mcpets.data.livingpets.PetEquipment.get(pet.getOwner(), pet.getId()).getTotalBonusDamage());
-            case "PET_EQUIPMENT_HEALTH" -> String.valueOf(fr.nocsy.mcpets.data.livingpets.PetEquipment.get(pet.getOwner(), pet.getId()).getTotalBonusHealth());
+            case "PET_EQUIPMENT_DAMAGE" -> String.valueOf(pet.getOwner() != null ? fr.nocsy.mcpets.data.livingpets.PetEquipment.get(pet.getOwner(), pet.getId()).getTotalBonusDamage() : 0.0);
+            case "PET_EQUIPMENT_HEALTH" -> String.valueOf(pet.getOwner() != null ? fr.nocsy.mcpets.data.livingpets.PetEquipment.get(pet.getOwner(), pet.getId()).getTotalBonusHealth() : 0.0);
             default -> defaultOutput;
         };
     }

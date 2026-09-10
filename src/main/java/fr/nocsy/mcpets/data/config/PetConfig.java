@@ -27,6 +27,8 @@ import fr.nocsy.mcpets.utils.PDCTag;
 import fr.nocsy.mcpets.utils.debug.Debugger;
 import fr.nocsy.mcpets.utils.PetAnnouncement;
 import fr.nocsy.mcpets.data.livingpets.PetLevel;
+import fr.nocsy.mcpets.data.livingpets.PetPhase;
+import fr.nocsy.mcpets.data.livingpets.PetExpTable;
 
 public class PetConfig extends AbstractConfig {
 
@@ -204,6 +206,9 @@ public class PetConfig extends AbstractConfig {
         pet.setTamingProgressSkill(tamingSkillName);
         pet.setTamingOverSkill(tamingOverSkillName);
 
+        pet.setEggMmoItemType(getConfig().getString("EggItem.MMOItemType", "CONSUMABLE"));
+        pet.setEggMmoItemId(getConfig().getString("EggItem.MMOItemId", null));
+
         final ItemStack icon = legacyItemRead(pet.getIcon(), true, pet.toString(), "§cIcon (not set)", "Icon");
         pet.setIcon(icon);
 
@@ -299,14 +304,146 @@ public class PetConfig extends AbstractConfig {
         return itemStack;
     }
 
+    private double getStatMin(String key, String statName, double def) {
+        if (getConfig().contains(key + "." + statName + ".Min")) {
+            return getConfig().getDouble(key + "." + statName + ".Min");
+        }
+        if (getConfig().contains(key + ".Min" + statName)) {
+            return getConfig().getDouble(key + ".Min" + statName);
+        }
+        if (getConfig().isDouble(key + "." + statName) || getConfig().isInt(key + "." + statName)) {
+            return getConfig().getDouble(key + "." + statName);
+        }
+        return def;
+    }
+
+    private double getStatMax(String key, String statName, double def) {
+        if (getConfig().contains(key + "." + statName + ".Max")) {
+            return getConfig().getDouble(key + "." + statName + ".Max");
+        }
+        if (getConfig().contains(key + ".Max" + statName)) {
+            return getConfig().getDouble(key + ".Max" + statName);
+        }
+        if (getConfig().isDouble(key + "." + statName) || getConfig().isInt(key + "." + statName)) {
+            return getConfig().getDouble(key + "." + statName);
+        }
+        return def;
+    }
+
     private void reloadLevels() {
+        reloadPhasesAndLevels();
+    }
+
+    private void reloadPhasesAndLevels() {
+        final List<PetPhase> phases = new ArrayList<>();
         final List<PetLevel> levels = new ArrayList<>();
 
+        // 1. Try parsing modern "Phases:" configuration
+        List<String> phaseKeys = getConfig().getKeys(true).stream()
+                .filter(key -> key.startsWith("Phases.") && key.replace(".", ";").split(";").length == 2)
+                .toList();
+
+        if (!phaseKeys.isEmpty()) {
+            for (String key : phaseKeys) {
+                String phaseId = key.replace(".", ";").split(";")[1];
+                int phaseIndex;
+                try {
+                    phaseIndex = Integer.parseInt(phaseId);
+                } catch (Exception e) {
+                    phaseIndex = phases.size() + 1;
+                }
+
+                String name = getConfig().getString(key + ".Name", "Phase " + phaseIndex);
+
+                int minLevel = 1;
+                int maxLevel = 100;
+                if (getConfig().contains(key + ".LevelRange")) {
+                    String range = getConfig().getString(key + ".LevelRange", "1-100");
+                    if (range.contains("-")) {
+                        String[] parts = range.split("-");
+                        try {
+                            minLevel = Integer.parseInt(parts[0].trim());
+                            maxLevel = Integer.parseInt(parts[1].trim());
+                        } catch (Exception ignored) {}
+                    }
+                } else {
+                    minLevel = getConfig().getInt(key + ".MinLevel", minLevel);
+                    maxLevel = getConfig().getInt(key + ".MaxLevel", maxLevel);
+                }
+
+                int requiredPlayerLevel = getConfig().getInt(key + ".RequiredPlayerLevel",
+                        getConfig().getInt(key + ".RequiredLevel", 0));
+
+                double minHealth = getStatMin(key, "MaxHealth", 10.0);
+                double maxHealth = getStatMax(key, "MaxHealth", minHealth);
+
+                double minRegen = getStatMin(key, "Regeneration", 0.1);
+                double maxRegen = getStatMax(key, "Regeneration", minRegen);
+
+                double minDamage = getStatMin(key, "DamageModifier", 1.0);
+                double maxDamage = getStatMax(key, "DamageModifier", minDamage);
+
+                double minResist = getStatMin(key, "ResistanceModifier", 1.0);
+                double maxResist = getStatMax(key, "ResistanceModifier", minResist);
+
+                double minPower = getStatMin(key, "Power", 1.0);
+                double maxPower = getStatMax(key, "Power", minPower);
+
+                int respawnCooldown = getConfig().getInt(key + ".Cooldowns.Respawn",
+                        getConfig().getInt(key + ".RespawnCooldown", GlobalConfig.getInstance().getDefaultRespawnCooldown()));
+                int revokeCooldown = getConfig().getInt(key + ".Cooldowns.Revoke",
+                        getConfig().getInt(key + ".RevokeCooldown", 0));
+                int inventoryExtension = getConfig().getInt(key + ".InventoryExtension", 0);
+
+                String announcementText = getConfig().getString(key + ".Announcement.Text", null);
+                PetAnnouncement announcementType = PetAnnouncement.CHAT;
+                if (getConfig().contains(key + ".Announcement.Type")) {
+                    announcementType = Arrays.stream(PetAnnouncement.values())
+                            .filter(type -> type.name().equalsIgnoreCase(getConfig().getString(key + ".Announcement.Type")))
+                            .findFirst().orElse(PetAnnouncement.CHAT);
+                }
+                String evolutionSkill = getConfig().getString(key + ".Announcement.Skill", null);
+                double scale = getConfig().getDouble(key + ".Scale", 1.0);
+
+                PetPhase phase = new PetPhase(phaseId, phaseIndex, name, minLevel, maxLevel, requiredPlayerLevel,
+                        minHealth, maxHealth, minRegen, maxRegen, minDamage, maxDamage,
+                        minResist, maxResist, minPower, maxPower, respawnCooldown, revokeCooldown,
+                        inventoryExtension, announcementText, announcementType, evolutionSkill, scale);
+
+                phases.add(phase);
+            }
+
+            phases.sort(Comparator.comparingInt(PetPhase::getMinLevel));
+            pet.setPetPhases(phases);
+
+            int configuredMaxLevel = getConfig().getInt("MaxLevel", 0);
+            if (configuredMaxLevel > 0) {
+                pet.setMaxLevel(configuredMaxLevel);
+            } else if (!phases.isEmpty()) {
+                pet.setMaxLevel(phases.get(phases.size() - 1).getMaxLevel());
+            }
+
+            // Populate synthetic PetLevel list for legacy compatibility
+            for (PetPhase phase : phases) {
+                PetLevel syntheticLevel = new PetLevel(pet, phase.getPhaseId(), null, 0, false,
+                        phase.getMinHealth(), phase.getMinRegeneration(), phase.getMinResistanceModifier(),
+                        phase.getMinDamageModifier(), phase.getMinPower(), phase.getRespawnCooldown(),
+                        phase.getRevokeCooldown(), phase.getInventoryExtension(), phase.getName(),
+                        PetExpTable.getTotalExpToReach(phase.getMinLevel()), phase.getRequiredPlayerLevel(),
+                        phase.getAnnouncementText(), phase.getAnnouncementType(), phase.getEvolutionSkill());
+                levels.add(syntheticLevel);
+            }
+            pet.setPetLevels(levels);
+            return;
+        }
+
+        // 2. Fallback: Parse legacy "Levels:" configuration
         final List<String> keys = getConfig().getKeys(true).stream()
                 .filter(key ->
                         key.contains("Levels") &&
                         key.replace(".", ";").split(";").length == 2)
                 .toList();
+
         for (final String key : keys) {
             final String levelId = key.replace(".", ";").split(";")[1];
 
@@ -368,6 +505,23 @@ public class PetConfig extends AbstractConfig {
 
         levels.sort(PetLevel::compareTo);
         pet.setPetLevels(levels);
+
+        // Convert legacy levels to PetPhase list
+        if (!levels.isEmpty()) {
+            for (int i = 0; i < levels.size(); i++) {
+                PetLevel l = levels.get(i);
+                int pIndex = i + 1;
+                PetPhase phase = new PetPhase(l.getLevelId(), pIndex, l.getLevelName(), pIndex, pIndex,
+                        l.getRequiredPlayerLevel(), l.getMaxHealth(), l.getMaxHealth(),
+                        l.getRegeneration(), l.getRegeneration(), l.getDamageModifier(), l.getDamageModifier(),
+                        l.getResistanceModifier(), l.getResistanceModifier(), l.getPower(), l.getPower(),
+                        l.getRespawnCooldown(), l.getRevokeCooldown(), l.getInventoryExtension(),
+                        l.getAnnouncement(), l.getAnnouncementType(), l.getMythicSkill(), 1.0);
+                phases.add(phase);
+            }
+            pet.setPetPhases(phases);
+            pet.setMaxLevel(phases.size());
+        }
     }
 
     /**
