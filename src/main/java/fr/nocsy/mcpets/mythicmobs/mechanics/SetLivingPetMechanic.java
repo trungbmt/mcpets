@@ -55,7 +55,6 @@ public class SetLivingPetMechanic extends SkillMechanic implements ITargetedEnti
             bukkitEnt = entity.getBukkitEntity();
         }
         if (bukkitEnt == null) {
-            Bukkit.getConsoleSender().sendMessage("§c[MCPets-Debug] SetLivingPet: bukkitEntity is NULL");
             return SkillResult.CONDITION_FAILED;
         }
 
@@ -76,16 +75,12 @@ public class SetLivingPetMechanic extends SkillMechanic implements ITargetedEnti
             resolvedPetId = resolvedPetId.replace("\"", "").replace("'", "").trim();
         }
 
-        Bukkit.getConsoleSender().sendMessage("§e[MCPets-Debug] SetLivingPet called on §6" + bukkitEnt.getName() + " §7(UUID: " + bukkitEnt.getUniqueId() + ") with petId: §a" + resolvedPetId);
-
         if (resolvedPetId == null || resolvedPetId.isEmpty()) {
-            Bukkit.getConsoleSender().sendMessage("§c[MCPets-Debug] SetLivingPet: resolvedPetId is empty!");
             return SkillResult.CONDITION_FAILED;
         }
 
         Pet template = Pet.getFromId(resolvedPetId);
         if (template == null) {
-            Bukkit.getConsoleSender().sendMessage("§c[MCPets-Debug] SetLivingPet: Pet template not found for id: '" + resolvedPetId + "'! Registered pets: " + fr.nocsy.mcpets.data.Pet.getObjectPets().stream().map(Pet::getId).toList());
             return SkillResult.CONDITION_FAILED;
         }
 
@@ -94,8 +89,8 @@ public class SetLivingPetMechanic extends SkillMechanic implements ITargetedEnti
         pet.setDefaultTamingValue(tamingProgress);
         pet.setFollowOwner(followOnTame);
 
+        bukkitEnt.addScoreboardTag("tamable");
         bukkitEnt.setMetadata("AlmPet", new org.bukkit.metadata.FixedMetadataValue(MCPets.getInstance(), pet));
-        Bukkit.getConsoleSender().sendMessage("§a[MCPets-Debug] SetLivingPet: Attached AlmPet metadata to " + bukkitEnt.getName() + " for pet: " + pet.getId());
 
         final java.util.UUID entityUUID = bukkitEnt.getUniqueId();
         Runnable bindTask = () -> {
@@ -103,7 +98,9 @@ public class SetLivingPetMechanic extends SkillMechanic implements ITargetedEnti
             if (activeMob.isPresent()) {
                 ActiveMob mob = activeMob.get();
                 pet.setActiveMob(mob);
-                Bukkit.getConsoleSender().sendMessage("§a[MCPets-Debug] SetLivingPet: Successfully bound ActiveMob for pet: " + pet.getId());
+                if (mob.getEntity() != null && mob.getEntity().getBukkitEntity() != null) {
+                    mob.getEntity().getBukkitEntity().addScoreboardTag("tamable");
+                }
             }
         };
 

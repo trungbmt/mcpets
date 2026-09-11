@@ -158,7 +158,10 @@ public class PetLevel {
         final Player p = Bukkit.getPlayer(player);
         if (p == null) return;
 
-        announcementType.announce(p, announcement);
+        org.bukkit.Material icon = (pet != null && pet.getIcon() != null)
+                ? pet.getIcon().getType()
+                : org.bukkit.Material.BONE;
+        announcementType.announce(p, announcement, icon);
     }
 
     /**

@@ -7,6 +7,7 @@ import fr.nocsy.mcpets.data.inventories.PetEquipmentMenu;
 import fr.nocsy.mcpets.data.inventories.PetInteractionMenu;
 import fr.nocsy.mcpets.data.inventories.PetInventoryHolder;
 import fr.nocsy.mcpets.data.livingpets.PetEquipment;
+import fr.nocsy.mcpets.data.sql.PlayerData;
 import fr.nocsy.mcpets.utils.PDCTag;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -91,7 +92,7 @@ public class PetEquipmentMenuListener implements Listener {
                 else if (rawSlot == 5) equip.setPendantItem(null);
 
                 equip.applyStatsToPet(pet);
-                fr.nocsy.mcpets.data.sql.PlayerDataNoDatabase.get(player.getUniqueId()).save();
+                PlayerData.get(player.getUniqueId()).save();
 
                 PetEquipmentMenu menu = new PetEquipmentMenu(pet, player);
                 topInv.setItem(rawSlot, menu.getInventory().getItem(rawSlot));
@@ -119,7 +120,7 @@ public class PetEquipmentMenuListener implements Listener {
 
         double reqLevel = fr.nocsy.mcpets.compat.MMOItemsStatExtractor.getRequiredLevel(cursorItem);
         if (reqLevel > 0) {
-            int petLevel = (pet != null && pet.getPetStats() != null) ? pet.getPetStats().getCurrentLevelIndex() : 1;
+            int petLevel = (pet != null && pet.getPetStats() != null) ? pet.getPetStats().getLevel() : 1;
             if (petLevel < reqLevel) {
                 Language.INVALID_EQUIPMENT_LEVEL.sendMessageFormatted(player, new FormatArg("%level%", Integer.toString((int)reqLevel)));
                 return;
@@ -176,7 +177,7 @@ public class PetEquipmentMenuListener implements Listener {
         equip.setPendantItem(pendant);
 
         equip.applyStatsToPet(pet);
-        fr.nocsy.mcpets.data.sql.PlayerDataNoDatabase.get(player.getUniqueId()).save();
+        PlayerData.get(player.getUniqueId()).save();
     }
 
     private boolean isPlaceholder(ItemStack item) {

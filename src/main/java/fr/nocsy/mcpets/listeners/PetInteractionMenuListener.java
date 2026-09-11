@@ -26,6 +26,7 @@ import fr.nocsy.mcpets.utils.Utils;
 import fr.nocsy.mcpets.utils.PDCTag;
 import fr.nocsy.mcpets.data.PetSkin;
 import fr.nocsy.mcpets.data.config.Language;
+import fr.nocsy.mcpets.data.config.GlobalConfig;
 import fr.nocsy.mcpets.data.PetDespawnReason;
 import fr.nocsy.mcpets.data.config.FormatArg;
 import fr.nocsy.mcpets.data.inventories.PetMenu;
@@ -49,6 +50,11 @@ public class PetInteractionMenuListener implements Listener {
     private static final List<UUID> mountingViaMenu = new CopyOnWriteArrayList<>();
 
     public static void mount(@NotNull final Player p, final Pet pet) {
+        if (!pet.isMountable() || !GlobalConfig.getInstance().isMountable()) {
+            Language.NOT_MOUNTABLE.sendMessage(p);
+            p.playSound(p.getLocation(), org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
+            return;
+        }
         if (p.isInsideVehicle()) {
             Language.ALREADY_INSIDE_VEHICULE.sendMessage(p);
         } else {
@@ -56,6 +62,7 @@ public class PetInteractionMenuListener implements Listener {
             try {
                 if (!pet.setMount(p)) {
                     Language.NOT_MOUNTABLE.sendMessage(p);
+                    p.playSound(p.getLocation(), org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
                 }
             } finally {
                 org.bukkit.Bukkit.getScheduler().runTaskLater(MCPets.getInstance(), () -> mountingViaMenu.remove(p.getUniqueId()), 10L);

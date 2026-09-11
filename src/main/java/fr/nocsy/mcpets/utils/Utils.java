@@ -112,9 +112,9 @@ public class Utils {
     public static boolean isLocationClearForMount(final Location loc) {
         if (loc == null || loc.getWorld() == null)
             return false;
-        final Block feet = loc.getBlock();
-        final Block head = loc.clone().add(0, 1, 0).getBlock();
-        return feet.isPassable() && head.isPassable();
+        final Block body = loc.clone().add(0, 0.2, 0).getBlock();
+        final Block head = loc.clone().add(0, 1.2, 0).getBlock();
+        return body.isPassable() && head.isPassable();
     }
 
     public static Location bruised(Location loc, final double distance) {
@@ -238,16 +238,23 @@ public class Utils {
     public static Component toComponentWithPrefix(String text) {
         if (text == null) return Component.empty();
 
-        text = GlobalConfig.getInstance().getPrefix() + text;
-        text = convertRawHexToMiniMessage(text);
-        text = convertSectionHexToMiniMessage(text);
-        text = convertLegacyToMiniMessage(text);
-
-        try {
-            return MiniMessage.miniMessage().deserialize(text).decoration(TextDecoration.ITALIC, false);
-        } catch (final Exception ex) {
-            return Component.text(text).decoration(TextDecoration.ITALIC, false);
+        String prefix = fr.nocsy.mcpets.data.config.Language.PREFIX.getMessage();
+        if (prefix == null || prefix.trim().isEmpty()) {
+            prefix = GlobalConfig.getInstance().getPrefix();
         }
+        if (prefix == null || prefix.trim().isEmpty()) {
+            return toComponent(text);
+        }
+
+        String plainPrefix = stripColors(prefix);
+        boolean hasTrailingSpace = prefix.endsWith(" ") || plainPrefix.endsWith(" ");
+
+        Component prefixComp = toComponent(prefix);
+        if (!hasTrailingSpace && !text.startsWith(" ")) {
+            prefixComp = prefixComp.append(Component.text(" "));
+        }
+
+        return prefixComp.append(toComponent(text));
     }
 
     public static List<Component> toComponents(String text) {
@@ -405,6 +412,12 @@ public class Utils {
     public static Skill getSkill(final String skillName) {
         final Optional<Skill> optionalSkill = MCPets.getMythicMobs().getSkillManager().getSkill(skillName);
         return optionalSkill.orElse(null);
+    }
+
+    private static final java.text.DecimalFormat STAT_DECIMAL_FORMAT = new java.text.DecimalFormat("0.##", java.text.DecimalFormatSymbols.getInstance(Locale.US));
+
+    public static String formatDouble(double d) {
+        return STAT_DECIMAL_FORMAT.format(d);
     }
 
 }

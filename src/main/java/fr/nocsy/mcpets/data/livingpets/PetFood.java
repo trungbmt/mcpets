@@ -232,37 +232,23 @@ public class PetFood {
      */
     public boolean apply(Pet pet, Player p) {
         if (pet == null) {
-            String msg = "§c[MCPets-Debug] PetFood.apply failed: pet is null";
-            Bukkit.getConsoleSender().sendMessage(msg);
-            if (p != null && p.isOp()) p.sendMessage(msg);
             return false;
         }
 
         if (waitingListApply.contains(pet.getOwner())) {
-            String msg = "§c[MCPets-Debug] PetFood.apply failed: owner in waiting list";
-            Bukkit.getConsoleSender().sendMessage(msg);
-            if (p != null && p.isOp()) p.sendMessage(msg);
             return false;
         }
 
         if (type == null) {
-            String msg = "§c[MCPets-Debug] PetFood.apply failed: type is null";
-            Bukkit.getConsoleSender().sendMessage(msg);
-            if (p != null && p.isOp()) p.sendMessage(msg);
             return false;
         }
 
         if (!isCompatibleWithPet(pet)) {
-            String msg = "§c[MCPets-Debug] PetFood.apply failed: food " + id + " incompatible with pet " + pet.getId() + ". Allowed: " + petIds;
-            Bukkit.getConsoleSender().sendMessage(msg);
-            if (p != null && p.isOp()) p.sendMessage(msg);
             return false;
         }
 
         int foodCooldown = getRemainingCooldownInSeconds(pet);
         if (foodCooldown > 0) {
-            String msg = "§c[MCPets-Debug] PetFood.apply failed: on cooldown for " + foodCooldown + "s";
-            Bukkit.getConsoleSender().sendMessage(msg);
             Debugger.send("§7NOT applying pet food §6" + id + "§7 to §6" + pet.getId() + "§7 because it's on cooldown for " + foodCooldown + "s more");
             Language.PET_FOOD_ON_COOLDOWN.sendMessageFormatted(p, new FormatArg("%timeleft%", foodCooldown));
             return false;
@@ -271,9 +257,6 @@ public class PetFood {
         // says whether the petfood was triggered or not
         boolean triggered = false;
 
-        String applyMsg = "§a[MCPets-Debug] Applying pet food: " + id + " to " + pet.getId() + " [Type: " + type.getType() + " | Power: " + power + " | Operator: " + operator + "]";
-        Bukkit.getConsoleSender().sendMessage(applyMsg);
-        if (p != null && p.isOp()) p.sendMessage(applyMsg);
         Debugger.send("§7Applying pet food §6" + id + "§7 to §6" + pet.getId() + "§7 with type §a" + type.getType());
 
         PetStats stats = pet.getPetStats();

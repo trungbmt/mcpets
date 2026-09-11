@@ -9,6 +9,7 @@ import fr.nocsy.mcpets.PPermission;
 import fr.nocsy.mcpets.commands.AArgument;
 import fr.nocsy.mcpets.data.config.Language;
 import fr.nocsy.mcpets.data.livingpets.PetFood;
+import fr.nocsy.mcpets.utils.Utils;
 
 public class ArgumentPetFood extends AArgument {
 
@@ -68,7 +69,7 @@ public class ArgumentPetFood extends AArgument {
                 try {
                     amount = Integer.parseInt(args[3]);
                 } catch (NumberFormatException ex) {
-                    sender.sendMessage("§cInvalid amount.");
+                    sender.sendMessage(Utils.toComponentWithPrefix("§cInvalid amount."));
                     return;
                 }
             }
@@ -79,7 +80,7 @@ public class ArgumentPetFood extends AArgument {
         }
 
         if (amount < 1) {
-            sender.sendMessage("§cAmount must be greater than 0.");
+            sender.sendMessage(Utils.toComponentWithPrefix("§cAmount must be greater than 0."));
             return;
         }
 

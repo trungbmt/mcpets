@@ -206,7 +206,7 @@ public class PetConfig extends AbstractConfig {
         pet.setTamingProgressSkill(tamingSkillName);
         pet.setTamingOverSkill(tamingOverSkillName);
 
-        pet.setEggMmoItemType(getConfig().getString("EggItem.MMOItemType", "CONSUMABLE"));
+        pet.setEggMmoItemType(getConfig().getString("EggItem.MMOItemType", "PET_EGG"));
         pet.setEggMmoItemId(getConfig().getString("EggItem.MMOItemId", null));
 
         final ItemStack icon = legacyItemRead(pet.getIcon(), true, pet.toString(), "§cIcon (not set)", "Icon");
@@ -304,6 +304,35 @@ public class PetConfig extends AbstractConfig {
         return itemStack;
     }
 
+    private PetPhase.StatConfig getStatConfig(String key, String statName, double defMin, double defMax) {
+        double min = defMin;
+        double max = defMax;
+        double scale = 1.0;
+        double spread = 0.0;
+        double maxSpread = 0.0;
+
+        if (getConfig().contains(key + "." + statName)) {
+            if (getConfig().isConfigurationSection(key + "." + statName)) {
+                min = getConfig().getDouble(key + "." + statName + ".Min", defMin);
+                max = getConfig().getDouble(key + "." + statName + ".Max", min);
+                scale = getConfig().getDouble(key + "." + statName + ".Scale", 1.0);
+                spread = getConfig().getDouble(key + "." + statName + ".Spread", 0.05);
+                maxSpread = getConfig().getDouble(key + "." + statName + ".MaxSpread", 0.15);
+            } else if (getConfig().isDouble(key + "." + statName) || getConfig().isInt(key + "." + statName)) {
+                min = getConfig().getDouble(key + "." + statName);
+                max = min;
+            }
+        } else {
+            if (getConfig().contains(key + ".Min" + statName)) {
+                min = getConfig().getDouble(key + ".Min" + statName, defMin);
+            }
+            if (getConfig().contains(key + ".Max" + statName)) {
+                max = getConfig().getDouble(key + ".Max" + statName, min);
+            }
+        }
+        return new PetPhase.StatConfig(min, max, scale, spread, maxSpread);
+    }
+
     private double getStatMin(String key, String statName, double def) {
         if (getConfig().contains(key + "." + statName + ".Min")) {
             return getConfig().getDouble(key + "." + statName + ".Min");
@@ -374,20 +403,11 @@ public class PetConfig extends AbstractConfig {
                 int requiredPlayerLevel = getConfig().getInt(key + ".RequiredPlayerLevel",
                         getConfig().getInt(key + ".RequiredLevel", 0));
 
-                double minHealth = getStatMin(key, "MaxHealth", 10.0);
-                double maxHealth = getStatMax(key, "MaxHealth", minHealth);
-
-                double minRegen = getStatMin(key, "Regeneration", 0.1);
-                double maxRegen = getStatMax(key, "Regeneration", minRegen);
-
-                double minDamage = getStatMin(key, "DamageModifier", 1.0);
-                double maxDamage = getStatMax(key, "DamageModifier", minDamage);
-
-                double minResist = getStatMin(key, "ResistanceModifier", 1.0);
-                double maxResist = getStatMax(key, "ResistanceModifier", minResist);
-
-                double minPower = getStatMin(key, "Power", 1.0);
-                double maxPower = getStatMax(key, "Power", minPower);
+                PetPhase.StatConfig healthConfig = getStatConfig(key, "MaxHealth", 10.0, 10.0);
+                PetPhase.StatConfig regenConfig = getStatConfig(key, "Regeneration", 0.1, 0.1);
+                PetPhase.StatConfig damageConfig = getStatConfig(key, "DamageModifier", 1.0, 1.0);
+                PetPhase.StatConfig resistConfig = getStatConfig(key, "ResistanceModifier", 1.0, 1.0);
+                PetPhase.StatConfig powerConfig = getStatConfig(key, "Power", 1.0, 1.0);
 
                 int respawnCooldown = getConfig().getInt(key + ".Cooldowns.Respawn",
                         getConfig().getInt(key + ".RespawnCooldown", GlobalConfig.getInstance().getDefaultRespawnCooldown()));
@@ -406,9 +426,9 @@ public class PetConfig extends AbstractConfig {
                 double scale = getConfig().getDouble(key + ".Scale", 1.0);
 
                 PetPhase phase = new PetPhase(phaseId, phaseIndex, name, minLevel, maxLevel, requiredPlayerLevel,
-                        minHealth, maxHealth, minRegen, maxRegen, minDamage, maxDamage,
-                        minResist, maxResist, minPower, maxPower, respawnCooldown, revokeCooldown,
-                        inventoryExtension, announcementText, announcementType, evolutionSkill, scale);
+                        healthConfig, regenConfig, damageConfig, resistConfig, powerConfig,
+                        respawnCooldown, revokeCooldown, inventoryExtension,
+                        announcementText, announcementType, evolutionSkill, scale);
 
                 phases.add(phase);
             }

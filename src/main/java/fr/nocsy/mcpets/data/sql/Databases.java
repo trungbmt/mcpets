@@ -3,10 +3,12 @@ package fr.nocsy.mcpets.data.sql;
 import fr.nocsy.mcpets.MCPets;
 import fr.nocsy.mcpets.data.config.GlobalConfig;
 import fr.nocsy.mcpets.data.inventories.PetInventory;
+import fr.nocsy.mcpets.data.livingpets.PetEquipment;
 import fr.nocsy.mcpets.data.livingpets.PetStats;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.io.File;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -56,99 +58,127 @@ public class Databases {
     }
 
     public static boolean init() {
-        if (GlobalConfig.getInstance().isDisableMySQL()) {
-            MCPets.getInstance().getLogger().info("MySQL is disabled. Flat support will be used.");
-            return false;
-        }
-        Databases.setMySQL(new MySQLDB(GlobalConfig.getInstance().getMySQL_USER(),
-                GlobalConfig.getInstance().getMySQL_PASSWORD(),
-                GlobalConfig.getInstance().getMySQL_HOST(),
-                GlobalConfig.getInstance().getMySQL_PORT(),
-                GlobalConfig.getInstance().getMySQL_DB()));
-        if (!Databases.getMySQL().init()) {
-            MCPets.getInstance().getLogger().info("[Database] Can't initialize MySQL.");
-            MCPets.getInstance().getLogger().info("[Database] Will be using YAML support instead (no worry it's not a bug).");
+        GlobalConfig.DatabaseType dbType = GlobalConfig.getInstance().getDatabaseType();
+        if (dbType == GlobalConfig.DatabaseType.YAML) {
+            MCPets.getInstance().getLogger().info("[Database] Using YAML flat-file storage.");
             GlobalConfig.getInstance().setDatabaseSupport(false);
             return false;
         }
+
+        if (dbType == GlobalConfig.DatabaseType.SQLITE) {
+            File sqliteFile = new java.io.File(MCPets.getInstance().getDataFolder(), "database.db");
+            Databases.setMySQL(new MySQLDB(sqliteFile));
+        } else {
+            Databases.setMySQL(new MySQLDB(
+                    GlobalConfig.getInstance().getMySQL_USER(),
+                    GlobalConfig.getInstance().getMySQL_PASSWORD(),
+                    GlobalConfig.getInstance().getMySQL_HOST(),
+                    GlobalConfig.getInstance().getMySQL_PORT(),
+                    GlobalConfig.getInstance().getMySQL_DB()));
+        }
+
+        if (!Databases.getMySQL().init()) {
+            MCPets.getInstance().getLogger().warning("[Database] Could not connect to " + dbType + " database. Falling back to YAML storage.");
+            GlobalConfig.getInstance().setDatabaseSupport(false);
+            return false;
+        }
+
         GlobalConfig.getInstance().setDatabaseSupport(true);
         createSQLTables();
         return true;
     }
 
     public static void createSQLTables() {
-        if (!GlobalConfig.getInstance().isDatabaseSupport())
+        if (!GlobalConfig.getInstance().isDatabaseSupport() || getMySQL() == null)
             return;
-        getMySQL().query("CREATE TABLE IF NOT EXISTS " + table + " (id INT NOT NULL AUTO_INCREMENT, uuid TEXT, names TEXT, inventories LONGTEXT, data LONGTEXT, lastActivePet TEXT, primary key (id));");
-        getMySQL().query("ALTER TABLE " + table + " MODIFY inventories LONGTEXT, MODIFY data LONGTEXT;");
-        ResultSet rs = getMySQL().preparedQuery("SELECT count(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = 'lastActivePet'",
-                GlobalConfig.getInstance().getMySQL_DB(), table);
-        try {
-            if (rs != null && rs.next() && rs.getInt(1) == 0) {
-                 getMySQL().query("ALTER TABLE " + table + " ADD lastActivePet TEXT;");
-            }
-        } catch (SQLException e) {
-            MCPets.getInstance().getLogger().log(Level.SEVERE, "Failed to check lastActivePet column", e);
+
+        if (getMySQL().isSQLite()) {
+            getMySQL().query("CREATE TABLE IF NOT EXISTS " + table + " ("
+                    + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                    + "uuid TEXT UNIQUE, "
+                    + "names TEXT, "
+                    + "inventories TEXT, "
+                    + "data TEXT, "
+                    + "lastActivePet TEXT, "
+                    + "unlockedPets TEXT, "
+                    + "equipment TEXT);");
+
+            addColumnIfNotExists(table, "lastActivePet", "TEXT");
+            addColumnIfNotExists(table, "unlockedPets", "TEXT");
+            addColumnIfNotExists(table, "equipment", "TEXT");
+
+            getMySQL().query("CREATE TABLE IF NOT EXISTS " + activeTable + " ("
+                    + "uuid TEXT NOT NULL PRIMARY KEY, "
+                    + "pet_id TEXT NOT NULL, "
+                    + "updated_at INTEGER NOT NULL);");
+        } else {
+            getMySQL().query("CREATE TABLE IF NOT EXISTS " + table + " ("
+                    + "id INT NOT NULL AUTO_INCREMENT, "
+                    + "uuid VARCHAR(36) UNIQUE, "
+                    + "names TEXT, "
+                    + "inventories LONGTEXT, "
+                    + "data LONGTEXT, "
+                    + "lastActivePet TEXT, "
+                    + "unlockedPets TEXT, "
+                    + "equipment LONGTEXT, "
+                    + "PRIMARY KEY (id));");
+
+            getMySQL().query("ALTER TABLE " + table + " MODIFY inventories LONGTEXT, MODIFY data LONGTEXT;");
+
+            addColumnIfNotExistsMySQL(table, "lastActivePet", "TEXT");
+            addColumnIfNotExistsMySQL(table, "unlockedPets", "TEXT");
+            addColumnIfNotExistsMySQL(table, "equipment", "LONGTEXT");
+
+            getMySQL().query("CREATE TABLE IF NOT EXISTS " + activeTable + " ("
+                    + "uuid VARCHAR(36) NOT NULL, "
+                    + "pet_id VARCHAR(255) NOT NULL, "
+                    + "updated_at BIGINT NOT NULL, "
+                    + "PRIMARY KEY (uuid));");
         }
-        createActivePetTable();
     }
 
-    private static void createActivePetTable() {
-        getMySQL().query("CREATE TABLE IF NOT EXISTS " + activeTable
-                + " (uuid VARCHAR(36) NOT NULL, pet_id VARCHAR(255) NOT NULL,"
-                + " updated_at BIGINT NOT NULL, PRIMARY KEY (uuid))");
+    private static void addColumnIfNotExists(String tableName, String columnName, String columnType) {
+        try {
+            ResultSet rs = getMySQL().query("PRAGMA table_info(" + tableName + ");");
+            if (rs != null) {
+                while (rs.next()) {
+                    if (columnName.equalsIgnoreCase(rs.getString("name"))) {
+                        rs.close();
+                        return;
+                    }
+                }
+                rs.close();
+            }
+            getMySQL().query("ALTER TABLE " + tableName + " ADD COLUMN " + columnName + " " + columnType + ";");
+        } catch (Throwable ignored) {}
+    }
+
+    private static void addColumnIfNotExistsMySQL(String tableName, String columnName, String columnType) {
+        try {
+            ResultSet rs = getMySQL().preparedQuery("SELECT count(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?",
+                    GlobalConfig.getInstance().getMySQL_DB(), tableName, columnName);
+            if (rs != null && rs.next() && rs.getInt(1) == 0) {
+                getMySQL().query("ALTER TABLE " + tableName + " ADD " + columnName + " " + columnType + ";");
+            }
+        } catch (Throwable ignored) {}
     }
 
     public static boolean loadData() {
-        if (!GlobalConfig.getInstance().isDatabaseSupport())
+        if (!GlobalConfig.getInstance().isDatabaseSupport() || getMySQL() == null)
             return false;
 
         ResultSet playerData = getMySQL().query("SELECT * FROM " + table + ";");
-
         if (playerData == null)
             return true;
 
         try {
             while (playerData.next()) {
                 String uuidStr = playerData.getString("uuid");
+                if (uuidStr == null || uuidStr.trim().isEmpty()) continue;
                 UUID uuid = UUID.fromString(uuidStr);
-
-                synchronized (getLockForPlayer(uuid)) {
-                    PlayerData pd = PlayerData.getEmpty(uuid);
-
-                    // Unserialize the pet stats first, coz it influences the inventories
-                    PetStats.remove(uuid);
-
-                    for (String seria : playerData.getString("data").split(";;;")) {
-                        PetStats stats = PetStats.unserialize(seria);
-                        if (stats == null)
-                            continue;
-                        stats.launchTimers();
-                        PetStats.register(stats);
-                    }
-
-                    // Unserialize the pet names; strip any legacy __active__ key silently
-                    ConcurrentHashMap<String, String> names = unserializeData(playerData, "names");
-                    names.remove("__active__");
-                    pd.setMapOfRegisteredNames(names);
-
-                    // Unserialize the pet inventories
-                    pd.setMapOfRegisteredInventories(unserializeData(playerData, "inventories"));
-                    for (String petId : pd.getMapOfRegisteredInventories().keySet()) {
-                        String seriaInv = pd.getMapOfRegisteredInventories().get(petId);
-                        PetInventory.unserialize(petId + ";" + seriaInv, pd.getUuid());
-                    }
-
-                    try {
-                        pd.setLastActivePet(playerData.getString("lastActivePet"));
-                    } catch (SQLException e) {
-                        // Column might not exist yet
-                    }
-                    PlayerData.getRegisteredData().put(uuid, pd);
-                }
+                populatePlayerData(playerData, uuid);
             }
-        }
-        catch (SQLException e1) {
+        } catch (SQLException e1) {
             MCPets.getInstance().getLogger().log(Level.SEVERE, "Failed to load player data from database", e1);
             return false;
         }
@@ -161,119 +191,132 @@ public class Databases {
     }
 
     public static boolean loadData(UUID playerUUID) {
-        if (!GlobalConfig.getInstance().isDatabaseSupport())
+        if (!GlobalConfig.getInstance().isDatabaseSupport() || getMySQL() == null)
             return false;
 
-        // Update the SQL query to fetch data for the specific player with the provided UUID
         ResultSet playerData = getMySQL().preparedQuery("SELECT * FROM " + table + " WHERE uuid=?", playerUUID.toString());
-
         if (playerData == null)
             return true;
 
         try {
             while (playerData.next()) {
-                String uuidStr = playerData.getString("uuid");
-                UUID uuid = UUID.fromString(uuidStr);
-
-                synchronized (getLockForPlayer(uuid)) {
-                    PlayerData pd = PlayerData.getEmpty(uuid);
-
-                    // Unserialize the pet stats first, coz it influences the inventories
-                    PetStats.remove(uuid);
-
-                    for (String seria : playerData.getString("data").split(";;;")) {
-                        PetStats stats = PetStats.unserialize(seria);
-                        if (stats == null)
-                            continue;
-                        stats.launchTimers();
-                        PetStats.register(stats);
-                    }
-
-                    // Unserialize the pet names; strip any legacy __active__ key silently
-                    ConcurrentHashMap<String, String> names = unserializeData(playerData, "names");
-                    names.remove("__active__");
-                    pd.setMapOfRegisteredNames(names);
-
-                    // Unserialize the pet inventories
-                    pd.setMapOfRegisteredInventories(unserializeData(playerData, "inventories"));
-                    for (String petId : pd.getMapOfRegisteredInventories().keySet()) {
-                        String seriaInv = pd.getMapOfRegisteredInventories().get(petId);
-                        PetInventory.unserialize(petId + ";" + seriaInv, pd.getUuid());
-                    }
-
-                    try {
-                        pd.setLastActivePet(playerData.getString("lastActivePet"));
-                    } catch (SQLException e) {
-                        // Column might not exist yet
-                    }
-                    PlayerData.getRegisteredData().put(uuid, pd);
-                }
+                populatePlayerData(playerData, playerUUID);
             }
-        }
-        catch (SQLException e1) {
+        } catch (SQLException e1) {
             MCPets.getInstance().getLogger().log(Level.SEVERE, "Failed to load player data for " + playerUUID, e1);
             return false;
         }
         return true;
     }
 
+    private static void populatePlayerData(ResultSet playerData, UUID uuid) throws SQLException {
+        synchronized (getLockForPlayer(uuid)) {
+            PlayerData pd = PlayerData.getEmpty(uuid);
+
+            PetStats.remove(uuid);
+            String dataStr = playerData.getString("data");
+            if (dataStr != null && !dataStr.isEmpty()) {
+                for (String seria : dataStr.split(";;;")) {
+                    PetStats stats = PetStats.unserialize(seria);
+                    if (stats != null) {
+                        stats.launchTimers();
+                        PetStats.register(stats);
+                    }
+                }
+            }
+
+            ConcurrentHashMap<String, String> names = unserializeData(playerData, "names");
+            names.remove("__active__");
+            pd.setMapOfRegisteredNames(names);
+
+            pd.setMapOfRegisteredInventories(unserializeData(playerData, "inventories"));
+            for (String petId : pd.getMapOfRegisteredInventories().keySet()) {
+                String seriaInv = pd.getMapOfRegisteredInventories().get(petId);
+                PetInventory.unserialize(petId + ";" + seriaInv, pd.getUuid());
+            }
+
+            try {
+                pd.setLastActivePet(playerData.getString("lastActivePet"));
+            } catch (SQLException ignored) {}
+
+            try {
+                String unlocked = playerData.getString("unlockedPets");
+                if (unlocked != null && !unlocked.isEmpty()) {
+                    java.util.Set<String> set = ConcurrentHashMap.newKeySet();
+                    for (String pId : unlocked.split(";;;")) {
+                        if (!pId.trim().isEmpty()) set.add(pId.trim());
+                    }
+                    pd.setUnlockedPets(set);
+                }
+            } catch (SQLException ignored) {}
+
+            try {
+                String equipStr = playerData.getString("equipment");
+                if (equipStr != null && !equipStr.isEmpty()) {
+                    for (String seria : equipStr.split(";;;")) {
+                        if (!seria.trim().isEmpty()) {
+                            PetEquipment.unserialize(seria.trim(), uuid);
+                        }
+                    }
+                }
+            } catch (SQLException ignored) {}
+
+            PlayerData.getRegisteredData().put(uuid, pd);
+        }
+    }
+
     public static void saveData() {
-        if (!GlobalConfig.getInstance().isDatabaseSupport())
+        if (!GlobalConfig.getInstance().isDatabaseSupport() || getMySQL() == null)
             return;
 
-        getMySQL().query("TRUNCATE " + table);
+        if (getMySQL().isSQLite()) {
+            getMySQL().query("DELETE FROM " + table);
+        } else {
+            getMySQL().query("TRUNCATE TABLE " + table);
+        }
 
         for (UUID uuid : PlayerData.getRegisteredData().keySet()) {
-            synchronized (getLockForPlayer(uuid)) {
-                PlayerData pd = PlayerData.getRegisteredData().get(uuid);
-
-                String names = buildStringSerialized(pd.getMapOfRegisteredNames());
-                String inventories = buildStringSerialized(pd.getMapOfRegisteredInventories());
-                String lastActivePet = pd.getLastActivePet();
-                if (lastActivePet == null) lastActivePet = "";
-
-                StringBuilder data = new StringBuilder();
-
-                for (PetStats stats : PetStats.getPetStats(uuid)) {
-                    data.append(stats.serialize()).append(";;;");
-                }
-                if (data.length() > 0)
-                    data = new StringBuilder(data.substring(0, data.length() - 3));
-
-                getMySQL().preparedQuery("INSERT INTO " + table + " (uuid, names, inventories, data, lastActivePet) VALUES (?, ?, ?, ?, ?)",
-                        uuid.toString(), names, inventories, data.toString(), lastActivePet);
-            }
+            savePlayerData(uuid);
         }
     }
 
     public static void savePlayerData(UUID playerUUID) {
-        if (!GlobalConfig.getInstance().isDatabaseSupport())
+        if (!GlobalConfig.getInstance().isDatabaseSupport() || getMySQL() == null)
             return;
         if (!PlayerData.isRegistered(playerUUID))
             return;
 
         synchronized (getLockForPlayer(playerUUID)) {
             PlayerData pd = PlayerData.getRegisteredData().get(playerUUID);
+            if (pd == null) return;
 
             String names = buildStringSerialized(pd.getMapOfRegisteredNames());
             String inventories = buildStringSerialized(pd.getMapOfRegisteredInventories());
-            String lastActivePet = pd.getLastActivePet();
-            if (lastActivePet == null) lastActivePet = "";
+            String lastActivePet = pd.getLastActivePet() != null ? pd.getLastActivePet() : "";
+            String unlockedPets = pd.getUnlockedPets() != null ? String.join(";;;", pd.getUnlockedPets()) : "";
 
             StringBuilder data = new StringBuilder();
-
             for (PetStats stats : PetStats.getPetStats(playerUUID)) {
                 data.append(stats.serialize()).append(";;;");
             }
             if (data.length() > 0)
                 data = new StringBuilder(data.substring(0, data.length() - 3));
 
-            // First, delete the existing data for the player
-            getMySQL().preparedQuery("DELETE FROM " + table + " WHERE uuid=?", playerUUID.toString());
+            StringBuilder equipment = new StringBuilder();
+            Map<String, PetEquipment> ownerEquip = PetEquipment.getPetEquipmentMap().get(playerUUID);
+            if (ownerEquip != null) {
+                for (PetEquipment equip : ownerEquip.values()) {
+                    if (equip != null) {
+                        equipment.append(equip.serialize()).append(";;;");
+                    }
+                }
+            }
+            if (equipment.length() > 0)
+                equipment = new StringBuilder(equipment.substring(0, equipment.length() - 3));
 
-            // Then, insert the new data for the player
-            getMySQL().preparedQuery("INSERT INTO " + table + " (uuid, names, inventories, data, lastActivePet) VALUES (?, ?, ?, ?, ?)",
-                    playerUUID.toString(), names, inventories, data.toString(), lastActivePet);
+            getMySQL().preparedQuery("DELETE FROM " + table + " WHERE uuid=?", playerUUID.toString());
+            getMySQL().preparedQuery("INSERT INTO " + table + " (uuid, names, inventories, data, lastActivePet, unlockedPets, equipment) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    playerUUID.toString(), names, inventories, data.toString(), lastActivePet, unlockedPets, equipment.toString());
         }
     }
 
@@ -287,7 +330,7 @@ public class Databases {
      * comma-delimited in the pet_id column.
      */
     public static void saveActivePet(UUID uuid, List<String> petIds, Map<String, String> skinIds) {
-        if (!GlobalConfig.getInstance().isDatabaseSupport()) return;
+        if (!GlobalConfig.getInstance().isDatabaseSupport() || getMySQL() == null) return;
         final List<String> entries = new ArrayList<>();
         for (String petId : petIds) {
             String skinId = skinIds != null ? skinIds.get(petId) : null;
@@ -295,10 +338,17 @@ public class Databases {
         }
         String joined = String.join(PET_ID_DELIMITER, entries);
         long now = System.currentTimeMillis();
-        getMySQL().preparedQuery(
-                "INSERT INTO " + activeTable + " (uuid, pet_id, updated_at) VALUES (?, ?, ?) "
-                + "ON DUPLICATE KEY UPDATE pet_id=?, updated_at=?",
-                uuid.toString(), joined, now, joined, now);
+
+        if (getMySQL().isSQLite()) {
+            getMySQL().preparedQuery(
+                    "INSERT OR REPLACE INTO " + activeTable + " (uuid, pet_id, updated_at) VALUES (?, ?, ?)",
+                    uuid.toString(), joined, now);
+        } else {
+            getMySQL().preparedQuery(
+                    "INSERT INTO " + activeTable + " (uuid, pet_id, updated_at) VALUES (?, ?, ?) "
+                    + "ON DUPLICATE KEY UPDATE pet_id=?, updated_at=?",
+                    uuid.toString(), joined, now, joined, now);
+        }
     }
 
     /**
@@ -306,7 +356,7 @@ public class Databases {
      * Called on join to check whether the player arrived via a cross-server switch.
      */
     public static ActivePetRecord loadActivePet(UUID uuid) {
-        if (!GlobalConfig.getInstance().isDatabaseSupport()) return null;
+        if (!GlobalConfig.getInstance().isDatabaseSupport() || getMySQL() == null) return null;
         ResultSet rs = getMySQL().preparedQuery(
                 "SELECT pet_id, updated_at FROM " + activeTable + " WHERE uuid=?",
                 uuid.toString());
@@ -341,12 +391,12 @@ public class Databases {
      * (pet spawned on destination) or when it is no longer needed.
      */
     public static void clearActivePet(UUID uuid) {
-        if (!GlobalConfig.getInstance().isDatabaseSupport()) return;
+        if (!GlobalConfig.getInstance().isDatabaseSupport() || getMySQL() == null) return;
         getMySQL().preparedQuery("DELETE FROM " + activeTable + " WHERE uuid=?", uuid.toString());
     }
 
     public static void closeConnection() {
-        if (!GlobalConfig.getInstance().isDatabaseSupport())
+        if (!GlobalConfig.getInstance().isDatabaseSupport() || getMySQL() == null)
             return;
 
         mySQL.close();

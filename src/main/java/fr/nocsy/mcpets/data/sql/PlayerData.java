@@ -127,6 +127,7 @@ public class PlayerData {
             PlayerDataNoDatabase pdn = PlayerDataNoDatabase.get(uuid);
             pdn.setMapOfRegisteredNames(mapOfRegisteredNames);
             pdn.setLastActivePet(lastActivePet);
+            pdn.setUnlockedPets(unlockedPets);
 
             mapOfRegisteredInventories.clear();
             HashMap<String, PetInventory> inventories = PetInventory.getPetInventories().get(this.getUuid());
@@ -172,29 +173,30 @@ public class PlayerData {
 
     public boolean isPetUnlocked(String petId) {
         if (petId == null) return false;
+        String cleanId = petId.toLowerCase().trim();
         if (!GlobalConfig.getInstance().isDatabaseSupport()) {
-            return PlayerDataNoDatabase.get(uuid).isPetUnlocked(petId);
+            return PlayerDataNoDatabase.get(uuid).isPetUnlocked(cleanId);
         }
-        return unlockedPets.contains(petId.toLowerCase().trim());
+        return unlockedPets.contains(cleanId);
     }
 
     public void unlockPet(String petId) {
         if (petId == null) return;
+        String cleanId = petId.toLowerCase().trim();
+        unlockedPets.add(cleanId);
         if (!GlobalConfig.getInstance().isDatabaseSupport()) {
-            PlayerDataNoDatabase.get(uuid).unlockPet(petId);
-        } else {
-            unlockedPets.add(petId.toLowerCase().trim());
-            save();
+            PlayerDataNoDatabase.get(uuid).unlockPet(cleanId);
         }
+        save();
     }
 
     public void lockPet(String petId) {
         if (petId == null) return;
+        String cleanId = petId.toLowerCase().trim();
+        unlockedPets.remove(cleanId);
         if (!GlobalConfig.getInstance().isDatabaseSupport()) {
-            PlayerDataNoDatabase.get(uuid).lockPet(petId);
-        } else {
-            unlockedPets.remove(petId.toLowerCase().trim());
-            save();
+            PlayerDataNoDatabase.get(uuid).lockPet(cleanId);
         }
+        save();
     }
 }

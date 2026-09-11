@@ -50,7 +50,7 @@ public class ArgumentUnlock extends AArgument {
                 ? pet.getIcon().getItemMeta().getDisplayName()
                 : pet.getId();
 
-        sender.sendMessage("§aĐã mở khóa thú cưng " + petName + " §acho §e" + target.getName());
-        target.sendMessage("§aBạn đã được mở khóa thú cưng " + petName + "§a!");
+        sender.sendMessage(Utils.toComponentWithPrefix("§aĐã mở khóa thú cưng " + petName + " §acho §e" + target.getName()));
+        target.sendMessage(Utils.toComponentWithPrefix("§aBạn đã được mở khóa thú cưng " + petName + "§a!"));
     }
 }

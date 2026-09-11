@@ -205,6 +205,7 @@ public class MCPets extends JavaPlugin {
         // Run all DB saves on a separate thread to avoid freezing the main thread
         final CompletableFuture<Void> saveFuture = CompletableFuture.runAsync(() -> {
             PetStats.saveAll();
+            PlayerData.saveDB();
 
             // Save all active pets to DB before clearing them so that a server restart
             // does not wipe the mcpets_active_pet records — players rejoin with their pet intact.

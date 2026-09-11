@@ -210,10 +210,20 @@ public class Pet implements Cloneable {
 
     //********** Entity features **********
 
-    @Setter
     @Getter
     // Who is the owner ?
     private UUID owner;
+
+    public void setOwner(final UUID owner) {
+        this.owner = owner;
+        if (owner != null) {
+            if (this.petStats == null && hasLivingPhases()) {
+                setPetStats();
+            } else if (this.petStats != null) {
+                this.petStats.setPet(this);
+            }
+        }
+    }
 
     @Getter
     // Indicates the taming progress (between 0 and 1)
@@ -348,8 +358,9 @@ public class Pet implements Cloneable {
      * Get pet object from the id of the pet
      */
     public static Pet getFromId(final String id) {
+        if (id == null) return null;
         for (final Pet pet : objectPets) {
-            if (pet.getId().equals(id)) {
+            if (pet.getId().equalsIgnoreCase(id)) {
                 return pet.copy();
             }
         }
@@ -586,6 +597,29 @@ public class Pet implements Cloneable {
         tamingProgress = Math.clamp(value, 0, 1);
     }
 
+    public static void announceTamingProgress(Player player, double ratio) {
+        if (player == null) return;
+        StringBuilder progressBar = new StringBuilder();
+        int progressBarSize = GlobalConfig.getInstance().getTamingBarSize();
+        if (progressBarSize > 0) {
+            int indexProgress = Math.min(progressBarSize, (int)(ratio * progressBarSize + 0.5));
+            for (int i = 0; i < progressBarSize; i++) {
+                if (i < indexProgress)
+                    progressBar.append(GlobalConfig.getInstance().getTamingColorDone())
+                            .append(GlobalConfig.getInstance().getTamingSymbol())
+                            .append(GlobalConfig.getInstance().getTamingColorLeft());
+                else
+                    progressBar.append(GlobalConfig.getInstance().getTamingColorLeft())
+                            .append(GlobalConfig.getInstance().getTamingSymbol())
+                            .append(GlobalConfig.getInstance().getTamingColorLeft());
+            }
+        }
+        GlobalConfig.getInstance().getTamingAnnouncementType().announce(player,
+                Language.PET_TAMING_PROGRESS.getMessageFormatted(
+                        new FormatArg("%progress%", Integer.toString((int)(ratio * 100))),
+                        new FormatArg("%progressbar%", progressBar.toString())));
+    }
+
     /**
      * Set the taming progress to the given value
      */
@@ -607,6 +641,11 @@ public class Pet implements Cloneable {
                 final Location spawnLoc = (activeMob != null && activeMob.getEntity() != null)
                         ? activeMob.getEntity().getBukkitEntity().getLocation().clone()
                         : (player != null ? player.getLocation() : null);
+
+                // Announce 100% progress first
+                if (player != null) {
+                    announceTamingProgress(player, 1.0);
+                }
 
                 PlayerData pd = (owner != null) ? PlayerData.get(owner) : null;
                 boolean alreadyOwned = pd != null && pd.isPetUnlocked(this.id);
@@ -644,17 +683,17 @@ public class Pet implements Cloneable {
                                 if (!leftover.isEmpty() && spawnLoc != null) {
                                     leftover.values().forEach(item -> spawnLoc.getWorld().dropItemNaturally(spawnLoc, item));
                                 }
-                                player.sendMessage("§6[Thuần Phục] §aBạn đã sở hữu " + petDisplayName + "§a! Thuần phục thành công nhận được §e1x Trứng Thú Cưng §ađể giao dịch!");
-                                player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.2f);
+                                Language.PET_TAMING_EGG_SUCCESS.sendMessageFormatted(player, new FormatArg("%petName%", petDisplayName));
+                                player.playSound(player.getLocation(), GlobalConfig.getInstance().getTamingEggSuccessSound(), 1.0f, 1.2f);
                                 if (spawnLoc != null) {
                                     spawnLoc.getWorld().spawnParticle(org.bukkit.Particle.HAPPY_VILLAGER, spawnLoc.clone().add(0, 1.0, 0), 25, 0.5, 0.5, 0.5, 0.1);
                                 }
                             } else {
-                                player.sendMessage("§6[Thuần Phục] §aBạn đã thuần hóa thành công thú hoang dã!");
+                                Language.PET_TAMING_SUCCESS.sendMessageFormatted(player, new FormatArg("%petName%", petDisplayName));
                             }
                         } else {
-                            player.sendMessage("§6[Thuần Phục] §eBạn đã sở hữu " + petDisplayName + "§e! Thú hoang dã đã được thuần hóa nhưng không để lại trứng.");
-                            player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f);
+                            Language.PET_TAMING_EGG_FAILED.sendMessageFormatted(player, new FormatArg("%petName%", petDisplayName));
+                            player.playSound(player.getLocation(), GlobalConfig.getInstance().getTamingEggFailSound(), 1.0f, 1.0f);
                             if (spawnLoc != null) {
                                 spawnLoc.getWorld().spawnParticle(org.bukkit.Particle.SMOKE, spawnLoc.clone().add(0, 1.0, 0), 15, 0.4, 0.4, 0.4, 0.05);
                             }
@@ -687,8 +726,8 @@ public class Pet implements Cloneable {
 
                         try {
                             spawnLoc.getWorld().spawnParticle(org.bukkit.Particle.HEART, spawnLoc.clone().add(0, 1.0, 0), 15, 0.5, 0.5, 0.5, 0.1);
-                            player.playSound(spawnLoc, org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.2f);
-                            player.sendMessage("§a[Thuần Phục] §fChúc mừng! Bạn đã thuần phục thành công " + petDisplayName + "§f!");
+                            player.playSound(spawnLoc, GlobalConfig.getInstance().getTamingSuccessSound(), 1.0f, 1.2f);
+                            Language.PET_TAMING_SUCCESS.sendMessageFormatted(player, new FormatArg("%petName%", petDisplayName));
                         } catch (final Throwable ignored) {}
                     }
 
@@ -744,21 +783,21 @@ public class Pet implements Cloneable {
      * Set up the pet stats if possible
      */
     public void setPetStats() {
-        // We do not set up pet stats if :
-        // - The pet already has stats
-        // - The pet has no registered phases or levels (it's not a living pet then)
-        if (petStats != null || !hasLivingPhases())
+        if (!hasLivingPhases())
             return;
 
-        // If it already has registered pet stats, then we just read them from the loaded ones
-        // Else we create default pet stats that will serve as the base
-        petStats = Optional.ofNullable(PetStats.get(id, owner)).orElseGet(() -> {
-            PetPhase firstPhase = getPhase(1);
-            final PetStats start = new PetStats(this, 0, firstPhase.getMinHealth(), 1);
-            // We register the pet stats if we have new ones created
-            PetStats.register(start);
-            return start;
-        });
+        if (owner != null) {
+            PetStats existing = PetStats.get(id, owner);
+            if (existing != null) {
+                this.petStats = existing;
+                existing.setPet(this);
+            } else if (petStats == null) {
+                PetPhase firstPhase = getPhase(1);
+                final PetStats start = new PetStats(this, 0, firstPhase.getMinHealth(), 1);
+                PetStats.register(start);
+                this.petStats = start;
+            }
+        }
 
         if (petStats != null) {
             petStats.refreshMaxHealth();
@@ -1566,7 +1605,6 @@ public class Pet implements Cloneable {
      */
     public Pet copy() {
         final Pet pet = new Pet(id);
-        pet.setPetStats(petStats);
         pet.setPetLevels(petLevels);
         pet.setPetPhases(petPhases);
         pet.setMaxLevel(maxLevel);
@@ -1593,6 +1631,16 @@ public class Pet implements Cloneable {
         pet.setEnableSignalStickFromMenu(enableSignalStickFromMenu);
         pet.setEggMmoItemType(eggMmoItemType);
         pet.setEggMmoItemId(eggMmoItemId);
+        if (petStats != null) {
+            pet.setPetStats(petStats);
+            petStats.setPet(pet);
+        } else if (owner != null) {
+            PetStats registered = PetStats.get(id, owner);
+            if (registered != null) {
+                pet.setPetStats(registered);
+                registered.setPet(pet);
+            }
+        }
         return pet;
     }
 
@@ -1601,6 +1649,7 @@ public class Pet implements Cloneable {
      */
     public boolean setMount(final Entity ent) {
         if (ent == null) return false;
+        if (!isMountable() || !GlobalConfig.getInstance().isMountable()) return false;
 
         final EntityMountPetEvent event = new EntityMountPetEvent(ent, this);
         final EntityMountEvent vanillaMountEvent = new EntityMountEvent(ent, activeMob.getEntity().getBukkitEntity());
@@ -1855,12 +1904,36 @@ public class Pet implements Cloneable {
                 }
             }
 
-            // Get the positive or negative sign symbol of the bonus
-            final String signSymbol_damageModifier = Utils.getSignSymbol(petStats.getDamageModifier() - 1);
-            final String signSymbol_resistanceModifier = Utils.getSignSymbol(petStats.getResistanceModifier() - 1);
-            final String signSymbol_power = Utils.getSignSymbol(petStats.getPower() - 1);
+            // Retrieve equipment and calculate total & base stats
+            fr.nocsy.mcpets.data.livingpets.PetEquipment equip = (owner != null) ? fr.nocsy.mcpets.data.livingpets.PetEquipment.get(owner, id) : null;
+            double bonusHp = (equip != null) ? equip.getTotalBonusHealth() : 0.0;
+            double bonusRegen = (equip != null) ? equip.getTotalBonusRegen() : 0.0;
 
-            String currentHealthStr = Integer.toString((int) petStats.getCurrentHealth());
+            double baseMaxHealth = petStats.getBaseMaxHealth();
+            double totalMaxHealth = petStats.getMaxHealth(); // base + bonusHp
+
+            double baseRegen = petStats.getBaseRegeneration();
+            double totalRegen = baseRegen + bonusRegen;
+
+            double baseDamageMod = petStats.getBaseDamageModifier();
+            double totalDamageMod = petStats.getDamageModifier();
+
+            double baseResMod = petStats.getBaseResistanceModifier();
+            double totalResMod = petStats.getResistanceModifier();
+
+            double basePower = petStats.getBasePower();
+            double totalPower = petStats.getPower();
+
+            final String signSymbol_totalDamageModifier = Utils.getSignSymbol(totalDamageMod - 1);
+            final String signSymbol_baseDamageModifier = Utils.getSignSymbol(baseDamageMod - 1);
+
+            final String signSymbol_totalResistanceModifier = Utils.getSignSymbol(totalResMod - 1);
+            final String signSymbol_baseResistanceModifier = Utils.getSignSymbol(baseResMod - 1);
+
+            final String signSymbol_totalPower = Utils.getSignSymbol(totalPower - 1);
+            final String signSymbol_basePower = Utils.getSignSymbol(basePower - 1);
+
+            String currentHealthStr = Integer.toString((int) Math.min(petStats.getCurrentHealth(), totalMaxHealth));
             if (petStats.getCurrentHealth() == 0
                     && petStats.getRespawnTimer() != null && !petStats.getRespawnTimer().isRunning())
                 currentHealthStr = Integer.toString((int) petStats.getRespawnHealth());
@@ -1874,15 +1947,59 @@ public class Pet implements Cloneable {
                 status = Language.PET_STATUS_REVOKED.getMessageFormatted(new FormatArg("%timeleft%",
                         Integer.toString(petStats.getRevokeTimer().getRemainingTime())));
 
+            String overallRatingText = (petStats.getLevel() <= 1)
+                    ? "§7Chưa đánh giá"
+                    : (petStats.getOverallRating() + " §7(" + petStats.getOverallScorePercent() + "%)");
+
+            String healthRating = petStats.getHealthRating().isEmpty() ? "" : (petStats.getHealthRating() + " ");
+            String regenRating = petStats.getRegenerationRating().isEmpty() ? "" : (petStats.getRegenerationRating() + " ");
+            String damageRating = petStats.getDamageRating().isEmpty() ? "" : (petStats.getDamageRating() + " ");
+            String resRating = petStats.getResistanceRating().isEmpty() ? "" : (petStats.getResistanceRating() + " ");
+            String powerRating = petStats.getPowerRating().isEmpty() ? "" : (petStats.getPowerRating() + " ");
+
+            String totalDamageModStr = signSymbol_totalDamageModifier + (int) (100 * (totalDamageMod - 1));
+            String baseDamageModStr = signSymbol_baseDamageModifier + (int) (100 * (baseDamageMod - 1));
+
+            String totalResModStr = signSymbol_totalResistanceModifier + (int) (100 * (totalResMod - 1));
+            String baseResModStr = signSymbol_baseResistanceModifier + (int) (100 * (baseResMod - 1));
+
+            String totalPowerStr = signSymbol_totalPower + (int) (100 * (totalPower - 1));
+            String basePowerStr = signSymbol_basePower + (int) (100 * (basePower - 1));
+
             final String statsLore = Language.PET_STATS.getMessageFormatted(
                     new FormatArg("%status%", status),
                     new FormatArg("%levelname%", petStats.getCurrentLevel().getLevelName()),
+                    new FormatArg("%level%", Integer.toString(petStats.getLevel())),
+                    new FormatArg("%max_level%", Integer.toString(getMaxLevel())),
+                    new FormatArg("%phase_name%", petStats.getCurrentPhase().getName()),
+                    new FormatArg("%phase_index%", Integer.toString(petStats.getCurrentPhaseIndex())),
+                    new FormatArg("%overall_rating%", overallRatingText),
+                    new FormatArg("%overall_score%", Integer.toString(petStats.getOverallScorePercent())),
                     new FormatArg("%health%", currentHealthStr),
-                    new FormatArg("%maxhealth%", Integer.toString((int) petStats.getMaxHealth())),
-                    new FormatArg("%regeneration%", Double.toString(petStats.getCurrentLevel().getRegeneration())),
-                    new FormatArg("%damagemodifier%", signSymbol_damageModifier + (int) (100 * (petStats.getDamageModifier() - 1))),
-                    new FormatArg("%resistancemodifier%", signSymbol_resistanceModifier + (int) (100 * (petStats.getResistanceModifier() - 1))),
-                    new FormatArg("%power%", signSymbol_power + (int) (100 * (petStats.getPower() - 1))),
+                    new FormatArg("%maxhealth%", Integer.toString((int) totalMaxHealth)),
+                    new FormatArg("%total_maxhealth%", Integer.toString((int) totalMaxHealth)),
+                    new FormatArg("%base_maxhealth%", Integer.toString((int) baseMaxHealth)),
+                    new FormatArg("%base_health%", Integer.toString((int) baseMaxHealth)),
+                    new FormatArg("%health_rating%", healthRating),
+                    new FormatArg("%regeneration%", Utils.formatDouble(totalRegen)),
+                    new FormatArg("%total_regeneration%", Utils.formatDouble(totalRegen)),
+                    new FormatArg("%base_regeneration%", Utils.formatDouble(baseRegen)),
+                    new FormatArg("%base_regen%", Utils.formatDouble(baseRegen)),
+                    new FormatArg("%regeneration_rating%", regenRating),
+                    new FormatArg("%regen_rating%", regenRating),
+                    new FormatArg("%damagemodifier%", totalDamageModStr),
+                    new FormatArg("%damage%", totalDamageModStr),
+                    new FormatArg("%base_damagemodifier%", baseDamageModStr),
+                    new FormatArg("%base_damage%", baseDamageModStr),
+                    new FormatArg("%damage_rating%", damageRating),
+                    new FormatArg("%resistancemodifier%", totalResModStr),
+                    new FormatArg("%resistance%", totalResModStr),
+                    new FormatArg("%base_resistancemodifier%", baseResModStr),
+                    new FormatArg("%base_resistance%", baseResModStr),
+                    new FormatArg("%resistance_rating%", resRating),
+                    new FormatArg("%power%", totalPowerStr),
+                    new FormatArg("%base_power%", basePowerStr),
+                    new FormatArg("%power_rating%", powerRating),
                     new FormatArg("%experience%", Integer.toString((int) petStats.getExperience())),
                     new FormatArg("%threshold%", Integer.toString((int) petStats.getNextLevel().getExpThreshold())),
                     new FormatArg("%progressbar%", progressBar.toString()));
@@ -1904,24 +2021,23 @@ public class Pet implements Cloneable {
                 }
             }
 
-            if (getOwner() != null) {
-                fr.nocsy.mcpets.data.livingpets.PetEquipment equip = fr.nocsy.mcpets.data.livingpets.PetEquipment.get(getOwner(), getId());
-                double bonusHp = equip.getTotalBonusHealth();
+            if (equip != null) {
                 double bonusDmg = equip.getTotalBonusDamage();
                 double bonusSpeed = equip.getTotalBonusSpeed();
-                double bonusRegen = equip.getTotalBonusRegen();
                 double bonusCritChance = equip.getTotalBonusCritChance();
                 double bonusCritDmg = equip.getTotalBonusCritDamage();
+                double bonusDefense = equip.getTotalBonusDefense();
 
-                if (bonusHp > 0 || bonusDmg > 0 || bonusSpeed > 0 || bonusRegen > 0 || bonusCritChance > 0 || bonusCritDmg > 0) {
+                if (bonusHp > 0 || bonusDmg > 0 || bonusDefense > 0 || bonusSpeed > 0 || bonusRegen > 0 || bonusCritChance > 0 || bonusCritDmg > 0) {
                     lores.add(net.kyori.adventure.text.Component.empty());
                     lores.add(Utils.toComponent("§6§l✦ Trang Bị Cộng Thêm:"));
-                    if (bonusHp > 0) lores.add(Utils.toComponent("  §7• Máu: §a+" + (int)bonusHp));
-                    if (bonusDmg > 0) lores.add(Utils.toComponent("  §7• Sát Thương: §c+" + (int)bonusDmg));
-                    if (bonusSpeed > 0) lores.add(Utils.toComponent("  §7• Tốc Độ: §e+" + String.format("%.2f", bonusSpeed)));
-                    if (bonusRegen > 0) lores.add(Utils.toComponent("  §7• Hồi Máu: §b+" + (int)bonusRegen));
-                    if (bonusCritChance > 0) lores.add(Utils.toComponent("  §7• Tỷ Lệ Chí Mạng: §d+" + (int)bonusCritChance + "%"));
-                    if (bonusCritDmg > 0) lores.add(Utils.toComponent("  §7• Sát Thương Chí Mạng: §5+" + (int)bonusCritDmg + "%"));
+                    if (bonusHp > 0) lores.add(Utils.toComponent("  §7• Máu: §a+" + Utils.formatDouble(bonusHp)));
+                    if (bonusDmg > 0) lores.add(Utils.toComponent("  §7• Sát Thương: §c+" + Utils.formatDouble(bonusDmg)));
+                    if (bonusDefense > 0) lores.add(Utils.toComponent("  §7• Giáp: §9+" + Utils.formatDouble(bonusDefense)));
+                    if (bonusSpeed > 0) lores.add(Utils.toComponent("  §7• Tốc Độ: §e+" + Utils.formatDouble(bonusSpeed)));
+                    if (bonusRegen > 0) lores.add(Utils.toComponent("  §7• Hồi Máu: §b+" + Utils.formatDouble(bonusRegen)));
+                    if (bonusCritChance > 0) lores.add(Utils.toComponent("  §7• Tỷ Lệ Chí Mạng: §d+" + Utils.formatDouble(bonusCritChance) + "%"));
+                    if (bonusCritDmg > 0) lores.add(Utils.toComponent("  §7• Sát Thương Chí Mạng: §5+" + Utils.formatDouble(bonusCritDmg) + "%"));
                 }
             }
 

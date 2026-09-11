@@ -55,6 +55,22 @@ public class PetStats {
     // How long before the pet can be respawned after being revoked (in seconds)
     private PetTimer revokeTimer;
 
+    @Getter
+    @Setter
+    private double healthSpread = 0.0;
+    @Getter
+    @Setter
+    private double regenSpread = 0.0;
+    @Getter
+    @Setter
+    private double damageSpread = 0.0;
+    @Getter
+    @Setter
+    private double resistanceSpread = 0.0;
+    @Getter
+    @Setter
+    private double powerSpread = 0.0;
+
     // Flag to ensure timers are not triggered during initial setup
     private boolean initializingRun = true;
 
@@ -65,10 +81,30 @@ public class PetStats {
                     double experience,
                     double currentHealth,
                     int level) {
+        this(pet, experience, currentHealth, level, 0.0, 0.0, 0.0, 0.0, 0.0);
+        if (this.level > 1 && this.healthSpread == 0.0 && this.damageSpread == 0.0) {
+            rollStatSpreads();
+        }
+    }
+
+    public PetStats(Pet pet,
+                    double experience,
+                    double currentHealth,
+                    int level,
+                    double healthSpread,
+                    double regenSpread,
+                    double damageSpread,
+                    double resistanceSpread,
+                    double powerSpread) {
         this.pet = pet;
         this.experience = Math.max(0, experience);
         int maxLvl = pet != null ? pet.getMaxLevel() : 100;
         this.level = Math.max(1, Math.min(level, maxLvl));
+        this.healthSpread = healthSpread;
+        this.regenSpread = regenSpread;
+        this.damageSpread = damageSpread;
+        this.resistanceSpread = resistanceSpread;
+        this.powerSpread = powerSpread;
 
         updateChangingData();
         if (currentHealth > 0) {
@@ -77,6 +113,32 @@ public class PetStats {
             this.currentHealth = getMaxHealth();
         }
         launchRegenerationTimer();
+    }
+
+    public void rollStatSpreads() {
+        PetPhase phase = getCurrentPhase();
+        if (phase == null) return;
+        java.util.Random random = new java.util.Random();
+        double newHealth = phase.getHealthConfig().rollSpread(random);
+        double newRegen = phase.getRegenConfig().rollSpread(random);
+        double newDamage = phase.getDamageConfig().rollSpread(random);
+        double newResistance = phase.getResistanceConfig().rollSpread(random);
+        double newPower = phase.getPowerConfig().rollSpread(random);
+
+        if (this.level <= 2 || (healthSpread == 0 && damageSpread == 0 && regenSpread == 0 && resistanceSpread == 0 && powerSpread == 0)) {
+            this.healthSpread = newHealth;
+            this.regenSpread = newRegen;
+            this.damageSpread = newDamage;
+            this.resistanceSpread = newResistance;
+            this.powerSpread = newPower;
+        } else {
+            int pastLevels = Math.max(1, this.level - 2);
+            this.healthSpread = (this.healthSpread * pastLevels + newHealth) / (pastLevels + 1);
+            this.regenSpread = (this.regenSpread * pastLevels + newRegen) / (pastLevels + 1);
+            this.damageSpread = (this.damageSpread * pastLevels + newDamage) / (pastLevels + 1);
+            this.resistanceSpread = (this.resistanceSpread * pastLevels + newResistance) / (pastLevels + 1);
+            this.powerSpread = (this.powerSpread * pastLevels + newPower) / (pastLevels + 1);
+        }
     }
 
     /**
@@ -303,7 +365,7 @@ public class PetStats {
      * Calculate maximum health (Base Scaled + MMOItems Equipment Bonus)
      */
     public double getMaxHealth() {
-        double base = getCurrentPhase().getScaledHealth(level);
+        double base = getBaseMaxHealth();
         UUID ownerId = (pet != null && pet.getOwner() != null) ? pet.getOwner() : null;
         if (ownerId == null && pet != null) {
             for (Map.Entry<UUID, List<Pet>> entry : Pet.getActivePets().entrySet()) {
@@ -364,22 +426,148 @@ public class PetStats {
         return value;
     }
 
+    public double getBaseMaxHealth() {
+        PetPhase phase = getCurrentPhase();
+        return phase.getScaledHealthWithSpread(level, healthSpread);
+    }
+
+    public double getBaseRegeneration() {
+        PetPhase phase = getCurrentPhase();
+        return phase.getScaledRegenWithSpread(level, regenSpread);
+    }
+
+    public double getBaseDamageModifier() {
+        PetPhase phase = getCurrentPhase();
+        return phase.getScaledDamageWithSpread(level, damageSpread);
+    }
+
+    public double getBaseResistanceModifier() {
+        PetPhase phase = getCurrentPhase();
+        return phase.getScaledResistanceWithSpread(level, resistanceSpread);
+    }
+
+    public double getBasePower() {
+        PetPhase phase = getCurrentPhase();
+        return phase.getScaledPowerWithSpread(level, powerSpread);
+    }
+
     public double getDamageModifier() {
-        return getBuffedModifier(getCurrentPhase().getScaledDamageModifier(level), PetFoodType.BUFF_DAMAGE);
+        return getBuffedModifier(getBaseDamageModifier(), PetFoodType.BUFF_DAMAGE);
     }
 
     public double getResistanceModifier() {
-        double value = getBuffedModifier(getCurrentPhase().getScaledResistanceModifier(level), PetFoodType.BUFF_RESISTANCE);
+        double value = getBuffedModifier(getBaseResistanceModifier(), PetFoodType.BUFF_RESISTANCE);
         if (value == 0) return 10E-5;
         return value;
     }
 
     public double getPower() {
-        return getBuffedModifier(getCurrentPhase().getScaledPower(level), PetFoodType.BUFF_POWER);
+        return getBuffedModifier(getBasePower(), PetFoodType.BUFF_POWER);
     }
 
     public int getExtendedInventorySize() {
         return Math.min(pet.getDefaultInventorySize() + getCurrentPhase().getInventoryExtension(), 54);
+    }
+
+    // ------------------------------------------------------------------
+    // Stats Potential & Rating System (D -> S+) - Raw Growing Base Stats
+    // ------------------------------------------------------------------
+
+    public static String getStatGrade(double ratio) {
+        if (ratio >= 0.90) return "§d§l[S+]";
+        if (ratio >= 0.70) return "§6§l[S]";
+        if (ratio >= 0.50) return "§e§l[A]";
+        if (ratio >= 0.35) return "§a§l[B]";
+        if (ratio >= 0.15) return "§b§l[C]";
+        return "§f§l[D]";
+    }
+
+    public static String getOverallGrade(double ratio) {
+        if (ratio >= 0.90) return "§d§l[S+]";
+        if (ratio >= 0.70) return "§6§l[S]";
+        if (ratio >= 0.50) return "§e§l[A]";
+        if (ratio >= 0.35) return "§a§l[B]";
+        if (ratio >= 0.15) return "§b§l[C]";
+        return "§f§l[D]";
+    }
+
+    public double getHealthRatio() {
+        if (pet == null) return 0.5;
+        PetPhase phase = getCurrentPhase();
+        double maxSp = phase.getHealthConfig().getMaxSpread();
+        if (maxSp <= 0) return 0.5;
+        return Math.clamp((healthSpread + maxSp) / (2.0 * maxSp), 0.0, 1.0);
+    }
+
+    public String getHealthRating() {
+        if (level <= 1) return "";
+        return getStatGrade(getHealthRatio());
+    }
+
+    public double getRegenerationRatio() {
+        if (pet == null) return 0.5;
+        PetPhase phase = getCurrentPhase();
+        double maxSp = phase.getRegenConfig().getMaxSpread();
+        if (maxSp <= 0) return 0.5;
+        return Math.clamp((regenSpread + maxSp) / (2.0 * maxSp), 0.0, 1.0);
+    }
+
+    public String getRegenerationRating() {
+        if (level <= 1) return "";
+        return getStatGrade(getRegenerationRatio());
+    }
+
+    public double getDamageRatio() {
+        if (pet == null) return 0.5;
+        PetPhase phase = getCurrentPhase();
+        double maxSp = phase.getDamageConfig().getMaxSpread();
+        if (maxSp <= 0) return 0.5;
+        return Math.clamp((damageSpread + maxSp) / (2.0 * maxSp), 0.0, 1.0);
+    }
+
+    public String getDamageRating() {
+        if (level <= 1) return "";
+        return getStatGrade(getDamageRatio());
+    }
+
+    public double getResistanceRatio() {
+        if (pet == null) return 0.5;
+        PetPhase phase = getCurrentPhase();
+        double maxSp = phase.getResistanceConfig().getMaxSpread();
+        if (maxSp <= 0) return 0.5;
+        return Math.clamp((resistanceSpread + maxSp) / (2.0 * maxSp), 0.0, 1.0);
+    }
+
+    public String getResistanceRating() {
+        if (level <= 1) return "";
+        return getStatGrade(getResistanceRatio());
+    }
+
+    public double getPowerRatio() {
+        if (pet == null) return 0.5;
+        PetPhase phase = getCurrentPhase();
+        double maxSp = phase.getPowerConfig().getMaxSpread();
+        if (maxSp <= 0) return 0.5;
+        return Math.clamp((powerSpread + maxSp) / (2.0 * maxSp), 0.0, 1.0);
+    }
+
+    public String getPowerRating() {
+        if (level <= 1) return "";
+        return getStatGrade(getPowerRatio());
+    }
+
+    public double getOverallRatio() {
+        return (getHealthRatio() + getRegenerationRatio() + getDamageRatio() + getResistanceRatio() + getPowerRatio()) / 5.0;
+    }
+
+    public int getOverallScorePercent() {
+        if (level <= 1) return 0;
+        return (int) Math.round(Math.max(0.0, getOverallRatio()) * 100);
+    }
+
+    public String getOverallRating() {
+        if (level <= 1) return "§7Chưa đánh giá";
+        return getOverallGrade(getOverallRatio());
     }
 
     /**
@@ -452,6 +640,7 @@ public class PetStats {
 
             level++;
             levelUp = true;
+            rollStatSpreads();
             Debugger.send("§aPet §7" + pet.getId() + "§a leveled up to §6Lv." + level);
 
             int newPhaseIndex = getCurrentPhaseIndex();
@@ -466,7 +655,9 @@ public class PetStats {
             updateChangingData();
             if (pet.isStillHere() && pet.getActiveMob() != null) {
                 org.bukkit.Location loc = pet.getActiveMob().getEntity().getBukkitEntity().getLocation().clone();
+                pet.setRecurrent_spawn(false);
                 pet.despawn(fr.nocsy.mcpets.data.PetDespawnReason.RELOAD);
+                pet.setRecurrent_spawn(false);
                 pet.spawn(loc, false);
             }
         }
@@ -485,6 +676,9 @@ public class PetStats {
         int oldPhaseIndex = getCurrentPhaseIndex();
         this.level = Math.max(1, Math.min(targetLevel, maxLvl));
         this.experience = PetExpTable.getTotalExpToReach(this.level);
+        if (this.level > 1) {
+            rollStatSpreads();
+        }
         updateChangingData();
         int newPhaseIndex = getCurrentPhaseIndex();
         if (newPhaseIndex != oldPhaseIndex) {
@@ -514,6 +708,7 @@ public class PetStats {
     }
 
     public void save() {
+        if (pet == null || pet.getOwner() == null) return;
         if (GlobalConfig.getInstance().isDatabaseSupport()) {
             PlayerData.saveDB();
             return;
@@ -528,23 +723,28 @@ public class PetStats {
     private static List<PetStats> petStatsList = new ArrayList<>();
 
     public static List<PetStats> getPetStats(UUID owner) {
+        if (owner == null) return java.util.Collections.emptyList();
         return petStatsList.stream()
-                .filter(petStats -> petStats.getPet().getOwner().equals(owner))
+                .filter(stat -> stat != null && stat.getPet() != null && owner.equals(stat.getPet().getOwner()))
                 .collect(Collectors.toList());
     }
 
     public static void remove(String petId) {
-        petStatsList.removeIf(petStats -> petStats.getPet().getId().equals(petId));
+        if (petId == null) return;
+        petStatsList.removeIf(stat -> stat != null && stat.getPet() != null && petId.equalsIgnoreCase(stat.getPet().getId()));
     }
 
     public static void remove(UUID owner) {
-        petStatsList.removeIf(stat -> stat.getPet().getOwner().equals(owner));
+        if (owner == null) return;
+        petStatsList.removeIf(stat -> stat != null && stat.getPet() != null && owner.equals(stat.getPet().getOwner()));
     }
 
     public static void remove(String petId, UUID owner) {
+        if (petId == null || owner == null) return;
         petStatsList.removeIf(stat ->
-                stat.getPet().getOwner().equals(owner)
-                        && stat.getPet().getId().equals(petId));
+                stat != null && stat.getPet() != null
+                        && owner.equals(stat.getPet().getOwner())
+                        && petId.equalsIgnoreCase(stat.getPet().getId()));
     }
 
     public static void saveAll() {
@@ -574,28 +774,37 @@ public class PetStats {
     }
 
     public static PetStats get(String petId, UUID owner) {
+        if (petId == null || owner == null) return null;
         return petStatsList.stream()
-                .filter(stat -> stat.getPet().getId().equals(petId) &&
-                        stat.getPet().getOwner().equals(owner))
+                .filter(stat -> stat != null && stat.getPet() != null
+                        && stat.getPet().getId() != null
+                        && stat.getPet().getId().equalsIgnoreCase(petId)
+                        && owner.equals(stat.getPet().getOwner()))
                 .findFirst().orElse(null);
     }
 
     public static boolean register(PetStats petStats) {
-        if (petStats.getPet() == null || petStats.getPet().getOwner() == null) {
+        if (petStats == null || petStats.getPet() == null || petStats.getPet().getOwner() == null) {
             return false;
         }
 
-        if (get(petStats.getPet().getId(), petStats.getPet().getOwner()) != null) {
-            petStatsList.remove(get(petStats.getPet().getId(), petStats.getPet().getOwner()));
+        PetStats existing = get(petStats.getPet().getId(), petStats.getPet().getOwner());
+        if (existing != null) {
+            petStatsList.remove(existing);
         }
 
         petStatsList.add(petStats);
+        if (petStats.getPet() != null) {
+            petStats.getPet().setPetStats(petStats);
+        }
         return true;
     }
 
     public static PetStats getPetStatsOnRespawnTimerRunning(UUID uuid) {
+        if (uuid == null) return null;
         return petStatsList.stream().filter(petStats ->
-                petStats.getPet().getOwner().equals(uuid)
+                petStats != null && petStats.getPet() != null
+                        && uuid.equals(petStats.getPet().getOwner())
                         && petStats.isRespawnTimerRunning()).findFirst().orElse(null);
     }
 

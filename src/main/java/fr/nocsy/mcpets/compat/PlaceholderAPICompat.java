@@ -79,8 +79,23 @@ public class PlaceholderAPICompat extends PlaceholderExpansion {
             case "PET_RESISTANCE_MODIFIER" -> stats != null
                     ? String.valueOf(Math.round(stats.getResistanceModifier()))
                     : "Resistance modifier not found: Pet is not a living pet.";
+            case "PET_REGEN", "PET_REGENERATION" -> stats != null
+                    ? fr.nocsy.mcpets.utils.Utils.formatDouble(stats.getBaseRegeneration() + (pet.getOwner() != null ? fr.nocsy.mcpets.data.livingpets.PetEquipment.get(pet.getOwner(), pet.getId()).getTotalBonusRegen() : 0.0))
+                    : "0";
+            case "PET_BASE_MAX_HEALTH", "PET_BASE_HEALTH" -> stats != null ? String.valueOf(Math.round(stats.getBaseMaxHealth())) : "0";
+            case "PET_BASE_REGEN", "PET_BASE_REGENERATION" -> stats != null ? fr.nocsy.mcpets.utils.Utils.formatDouble(stats.getBaseRegeneration()) : "0";
+            case "PET_BASE_DAMAGE_MODIFIER" -> stats != null ? String.valueOf(Math.round(stats.getBaseDamageModifier())) : "0";
+            case "PET_BASE_RESISTANCE_MODIFIER" -> stats != null ? String.valueOf(Math.round(stats.getBaseResistanceModifier())) : "0";
+            case "PET_BASE_POWER" -> stats != null ? String.valueOf(Math.round(stats.getBasePower())) : "0";
             case "PET_EQUIPMENT_DAMAGE" -> String.valueOf(pet.getOwner() != null ? fr.nocsy.mcpets.data.livingpets.PetEquipment.get(pet.getOwner(), pet.getId()).getTotalBonusDamage() : 0.0);
             case "PET_EQUIPMENT_HEALTH" -> String.valueOf(pet.getOwner() != null ? fr.nocsy.mcpets.data.livingpets.PetEquipment.get(pet.getOwner(), pet.getId()).getTotalBonusHealth() : 0.0);
+            case "PET_RATING", "PET_OVERALL_RATING" -> stats != null ? stats.getOverallRating() : "§7Chưa đánh giá";
+            case "PET_SCORE", "PET_OVERALL_SCORE" -> stats != null ? (stats.getOverallScorePercent() + "%") : "0%";
+            case "PET_HEALTH_RATING" -> stats != null ? stats.getHealthRating() : "";
+            case "PET_REGEN_RATING", "PET_REGENERATION_RATING" -> stats != null ? stats.getRegenerationRating() : "";
+            case "PET_DAMAGE_RATING" -> stats != null ? stats.getDamageRating() : "";
+            case "PET_RESISTANCE_RATING" -> stats != null ? stats.getResistanceRating() : "";
+            case "PET_POWER_RATING" -> stats != null ? stats.getPowerRating() : "";
             default -> defaultOutput;
         };
     }

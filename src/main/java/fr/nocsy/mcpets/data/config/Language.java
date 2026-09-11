@@ -1,13 +1,21 @@
 package fr.nocsy.mcpets.data.config;
 
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.command.CommandSender;
 
+import fr.nocsy.mcpets.utils.ToastUtils;
 import fr.nocsy.mcpets.utils.Utils;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.title.Title;
+
+import java.time.Duration;
+import java.util.Locale;
 
 public enum Language {
+
+    PREFIX("§8[§6Dogeheim Pet§8] » "),
 
     INVENTORY_PETS_MENU("§0☀ §4Pets §0☀"),
     INVENTORY_PETS_MENU_INTERACTIONS("§0☀ §4Pet §0☀"),
@@ -125,6 +133,9 @@ public enum Language {
     STATS_CLEARED_FOR_PET("§aAll stats have been cleared successfully for the pet %petId%"),
 
     PET_TAMING_PROGRESS("§7Taming progress §a%progress%% §7- %progressbar%"),
+    PET_TAMING_SUCCESS("§aChúc mừng! Bạn đã thuần phục thành công %petName%§a!"),
+    PET_TAMING_EGG_SUCCESS("§aBạn đã sở hữu %petName%§a! Thuần phục thành công nhận được §e1x Trứng Thú Cưng §ađể giao dịch!"),
+    PET_TAMING_EGG_FAILED("§cBạn đã sở hữu %petName%§c! Thú hoang dã rời đi và không để lại trứng."),
     PET_COULD_NOT_EVOLVE("§7Your pet could not evolve because §cyou already own the evolution§7."),
     PETFOOD_DOESNT_EXIST("§cThis pet food doesn't exist."),
     PETUNLOCK_NOPERM("§cYou are not allowed to use this item to unlock the pet."),
@@ -145,17 +156,18 @@ public enum Language {
     PET_STATUS_REVOKED("§cUnavailable §7(%timeleft%s left)"),
     PET_STATUS_DEAD("§cDead §7(%timeleft%s left)"),
 
-    PET_STATS("§6✦ Pet's Information ✦" +
-            "\n§7Status: %status%" +
-            "\n§6Level §7- §6%levelname%" +
+    PET_STATS("§6✦ Thông Tin Thú Cưng ✦" +
+            "\n§7Trạng thái: %status%" +
+            "\n§6Cấp độ: §eLv.%level%/%max_level% §7- §6%levelname%" +
+            "\n§eĐánh giá phẩm chất: %overall_rating%" +
             "\n " +
-            "\n§f%health%§7/§f%maxhealth% §c❤" +
-            "\n§7Regeneration: %regeneration% ❤/s" +
-            "\n§7Damage Modifier: §f%damagemodifier%%" +
-            "\n§7Resistance Modifier: §f%resistancemodifier%%" +
-            "\n§7Power: §f%power%%" +
+            "\n§7• Máu: §f%health%§7/§a%maxhealth% §c❤ %health_rating%§r§7§o(Cơ bản: %base_maxhealth%)" +
+            "\n§7• Hồi máu: §a%regeneration% §7❤/s %regeneration_rating%§r§7§o(Cơ bản: %base_regeneration%)" +
+            "\n§7• Tăng sát thương: §c%damagemodifier%% %damage_rating%§r§7§o(Cơ bản: %base_damagemodifier%%)" +
+            "\n§7• Kháng sát thương: §b%resistancemodifier%% %resistance_rating%§r§7§o(Cơ bản: %base_resistancemodifier%%)" +
+            "\n§7• Sức mạnh: §e%power%% %power_rating%§r§7§o(Cơ bản: %base_power%%)" +
             "\n " +
-            "\n§7Experience: §a%experience%/%threshold% xp" +
+            "\n§7Kinh nghiệm: §a%experience%/%threshold% xp" +
             "\n%progressbar%"),
 
     PET_STATS_EVOLUTION_ALREADY_OWNED("§cEvolution already owned."),
@@ -201,18 +213,78 @@ public enum Language {
 
     public void sendMessage(Player p) {
         if (message.isEmpty()) return;
-        p.sendMessage(getComponentWithPrefix());
+        dispatchMessage(p, getMessage());
     }
 
     public void sendMessage(CommandSender sender) {
         if (message.isEmpty()) return;
-        sender.sendMessage(getComponentWithPrefix());
+        dispatchMessage(sender, getMessage());
     }
 
     public void sendMessageFormatted(CommandSender sender, FormatArg... args) {
         if (message.isEmpty()) return;
+        dispatchMessage(sender, getMessageFormatted(args));
+    }
 
-        sender.sendMessage(Utils.toComponentWithPrefix(getMessageFormatted(args)));
+    private void dispatchMessage(CommandSender sender, String rawText) {
+        if (sender == null || rawText == null || rawText.isEmpty()) return;
+
+        rawText = rawText.replace("\\n", "\n");
+
+        if (!(sender instanceof Player)) {
+            String cleaned = stripPrefixTags(rawText);
+            sender.sendMessage(Utils.toComponentWithPrefix(cleaned));
+            return;
+        }
+
+        Player p = (Player) sender;
+        String trimmed = rawText.trim();
+        String upper = trimmed.toUpperCase(Locale.ROOT);
+
+        if (upper.startsWith("[TOAST]") || upper.startsWith("[TOAST_GOAL]")) {
+            String content = stripTag(trimmed, upper.startsWith("[TOAST]") ? "[TOAST]" : "[TOAST_GOAL]");
+            sendToast(p, content, ToastUtils.FrameType.GOAL, Material.BONE);
+        } else if (upper.startsWith("[TOAST_TASK]")) {
+            String content = stripTag(trimmed, "[TOAST_TASK]");
+            sendToast(p, content, ToastUtils.FrameType.TASK, Material.BONE);
+        } else if (upper.startsWith("[TOAST_CHALLENGE]")) {
+            String content = stripTag(trimmed, "[TOAST_CHALLENGE]");
+            sendToast(p, content, ToastUtils.FrameType.CHALLENGE, Material.BONE);
+        } else if (upper.startsWith("[ACTIONBAR]")) {
+            String content = stripTag(trimmed, "[ACTIONBAR]");
+            p.sendActionBar(Utils.toComponent(content.replace("\n", " ")));
+        } else if (upper.startsWith("[TITLE]")) {
+            String content = stripTag(trimmed, "[TITLE]");
+            sendTitle(p, content);
+        } else if (upper.startsWith("[CHAT]")) {
+            String content = stripTag(trimmed, "[CHAT]");
+            p.sendMessage(Utils.toComponentWithPrefix(content));
+        } else {
+            p.sendMessage(Utils.toComponentWithPrefix(rawText));
+        }
+    }
+
+    private static String stripTag(String text, String tag) {
+        return text.substring(tag.length()).trim();
+    }
+
+    private static String stripPrefixTags(String text) {
+        return text.replaceFirst("^\\[(TOAST|TOAST_TASK|TOAST_GOAL|TOAST_CHALLENGE|ACTIONBAR|TITLE|CHAT)\\]\\s*", "");
+    }
+
+    private static void sendToast(Player p, String content, ToastUtils.FrameType frame, Material icon) {
+        String cleanMessage = content.replace("\\n", " ").replace("\n", " ").trim();
+        ToastUtils.sendToast(p, cleanMessage, "", icon, frame);
+    }
+
+    private static void sendTitle(Player p, String content) {
+        Title.Times times = Title.Times.times(Duration.ofMillis(500), Duration.ofMillis(2000), Duration.ofMillis(500));
+        String[] cut = content.split("\n", 2);
+        if (cut.length == 2) {
+            p.showTitle(Title.title(Utils.toComponent(cut[0]), Utils.toComponent(cut[1]), times));
+        } else {
+            p.showTitle(Title.title(Utils.toComponent(content), Component.empty(), times));
+        }
     }
 
     public String getMessageFormatted(FormatArg... args) {

@@ -65,8 +65,16 @@ public class PetEquipment {
     }
 
     public static PetEquipment get(UUID owner, String petId) {
+        if (owner == null || petId == null) return null;
         Map<String, PetEquipment> ownerEquip = petEquipmentMap.computeIfAbsent(owner, k -> new ConcurrentHashMap<>());
-        return ownerEquip.computeIfAbsent(petId, k -> new PetEquipment(owner, petId));
+        for (Map.Entry<String, PetEquipment> entry : ownerEquip.entrySet()) {
+            if (entry.getKey().equalsIgnoreCase(petId)) {
+                return entry.getValue();
+            }
+        }
+        PetEquipment equip = new PetEquipment(owner, petId);
+        ownerEquip.put(petId, equip);
+        return equip;
     }
 
     public static Map<UUID, Map<String, PetEquipment>> getPetEquipmentMap() {
@@ -81,11 +89,12 @@ public class PetEquipment {
     }
 
     public static void unserialize(String seria, UUID owner) {
-        if (seria == null || seria.isEmpty()) return;
+        if (seria == null || seria.isEmpty() || owner == null) return;
         String[] parts = seria.split(";");
         if (parts.length < 4) return;
         String petId = parts[0];
         PetEquipment equip = get(owner, petId);
+        if (equip == null) return;
         try {
             if (!parts[1].equals("AIR")) equip.setRuneItem(BukkitSerialization.itemFromBase64(parts[1]));
             if (!parts[2].equals("AIR")) equip.setCharmItem(BukkitSerialization.itemFromBase64(parts[2]));
@@ -129,6 +138,12 @@ public class PetEquipment {
         return MMOItemsStatExtractor.getCriticalStrikePower(runeItem) +
                MMOItemsStatExtractor.getCriticalStrikePower(charmItem) +
                MMOItemsStatExtractor.getCriticalStrikePower(pendantItem);
+    }
+
+    public double getTotalBonusDefense() {
+        return MMOItemsStatExtractor.getDefense(runeItem) +
+               MMOItemsStatExtractor.getDefense(charmItem) +
+               MMOItemsStatExtractor.getDefense(pendantItem);
     }
 
     public void applyStatsToPet(Pet pet) {

@@ -8,6 +8,7 @@ import lombok.Setter;
 
 import fr.nocsy.mcpets.MCPets;
 import fr.nocsy.mcpets.utils.PetAnnouncement;
+import org.bukkit.Sound;
 
 public class GlobalConfig extends AbstractConfig {
 
@@ -38,39 +39,43 @@ public class GlobalConfig extends AbstractConfig {
     @Getter
     private boolean showNameTag;
     @Getter
-    private boolean rightClickToOpen;
-    @Getter
-    private boolean leftClickToOpen;
-    @Getter
-    private boolean disableInventoryWhileHoldingSignalStick;
-    @Getter
-    private boolean sneakMode;
-    @Getter
-    private boolean dismountOnDamaged;    
-    @Getter
-    private boolean dismountOnDamagedExcludePlayers;
-    @Getter
-    private boolean spawnPetOnReconnect;
-    @Getter
-    private boolean enableClickBackToMenu;
-    @Getter
     private int distanceTeleport;
     @Getter
     private int maxNameLength;
     @Getter
-    private int maxActivePets;
-    @Getter
-    private int maxActiveMounts;
-    @Getter
-    private boolean activateBackMenuIcon;
-
+    private int inventorySize;
     @Getter
     private double percentHealthOnRespawn;
     @Getter
+    private boolean activateBackMenuIcon;
+    @Getter
+    private boolean spawnPetOnReconnect;
+    @Getter
+    private boolean rightClickToOpen;
+    @Getter
+    private boolean leftClickToOpen;
+    @Getter
+    private boolean sneakMode;
+    @Getter
+    private boolean disableInventoryWhileHoldingSignalStick;
+    @Getter
+    private boolean dismountOnDamaged;
+    @Getter
+    private boolean dismountOnDamagedExcludePlayers;
+    @Getter
+    private boolean enableClickBackToMenu;
+    @Getter
+    private boolean globalRespawnCooldown;
+    @Getter
+    private int defaultRespawnCooldown;
+    @Getter
     private boolean autoRespawn;
-
     @Getter
     private int autoSave;
+    @Getter
+    private int maxActivePets = 1;
+    @Getter
+    private int maxActiveMounts = 1;
 
     @Getter
     private int experienceBarSize;
@@ -81,14 +86,8 @@ public class GlobalConfig extends AbstractConfig {
     @Getter
     private String experienceColorLeft;
 
-
     @Getter
-    private boolean globalRespawnCooldown;
-    @Getter
-    private int defaultRespawnCooldown;
-
-    @Getter
-    private PetAnnouncement tamingAnnouncementType = PetAnnouncement.CHAT;
+    private PetAnnouncement tamingAnnouncementType;
     @Getter
     private int tamingBarSize;
     @Getter
@@ -100,7 +99,22 @@ public class GlobalConfig extends AbstractConfig {
     @Getter
     private double tamingEggDropChance = 0.5;
     @Getter
-    private String tamingEggMmoItemType = "CONSUMABLE";
+    private String tamingEggMmoItemType = "PET_EGG";
+    @Getter
+    private Sound tamingSuccessSound = Sound.ENTITY_PLAYER_LEVELUP;
+    @Getter
+    private Sound tamingEggSuccessSound = Sound.ENTITY_PLAYER_LEVELUP;
+    @Getter
+    private Sound tamingEggFailSound = Sound.ENTITY_VILLAGER_NO;
+
+    public enum DatabaseType {
+        SQLITE,
+        MYSQL,
+        YAML
+    }
+
+    @Getter
+    private DatabaseType databaseType = DatabaseType.YAML;
 
     @Getter
     private boolean disableMySQL;
@@ -321,15 +335,32 @@ public class GlobalConfig extends AbstractConfig {
         tamingColorDone = getConfig().getString("Taming.ColorDone");
         tamingColorLeft = getConfig().getString("Taming.ColorLeft");
         tamingEggDropChance = getConfig().getDouble("Taming.EggDropChanceIfAlreadyOwned", 0.5);
-        tamingEggMmoItemType = getConfig().getString("Taming.EggMMOItemType", "CONSUMABLE");
+        tamingEggMmoItemType = getConfig().getString("Taming.EggMMOItemType", "PET_EGG");
+        tamingSuccessSound = parseSound(getConfig().getString("Taming.SuccessSound"), Sound.ENTITY_PLAYER_LEVELUP);
+        tamingEggSuccessSound = parseSound(getConfig().getString("Taming.EggSuccessSound"), Sound.ENTITY_PLAYER_LEVELUP);
+        tamingEggFailSound = parseSound(getConfig().getString("Taming.EggFailSound"), Sound.ENTITY_VILLAGER_NO);
 
-        disableMySQL = getConfig().getBoolean("DisableMySQL");
-        MySQL_Prefix = getConfig().getString("MySQL.Prefix");
-        MySQL_USER = getConfig().getString("MySQL.User");
-        MySQL_PASSWORD = getConfig().getString("MySQL.Password");
-        MySQL_HOST = getConfig().getString("MySQL.Host");
-        MySQL_PORT = getConfig().getString("MySQL.Port");
-        MySQL_DB = getConfig().getString("MySQL.Database");
+        String dbTypeStr = getConfig().getString("Database.Type");
+        if (dbTypeStr == null || dbTypeStr.trim().isEmpty()) {
+            boolean disMySQL = getConfig().getBoolean("DisableMySQL", true);
+            databaseType = disMySQL ? DatabaseType.YAML : DatabaseType.MYSQL;
+        } else {
+            try {
+                databaseType = DatabaseType.valueOf(dbTypeStr.trim().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                MCPets.getLog().warning("[MCPets] Unknown Database.Type: '" + dbTypeStr + "'. Defaulting to YAML.");
+                databaseType = DatabaseType.YAML;
+            }
+        }
+        databaseSupport = (databaseType == DatabaseType.SQLITE || databaseType == DatabaseType.MYSQL);
+        disableMySQL = (databaseType == DatabaseType.YAML);
+
+        MySQL_Prefix = getConfig().getString("Database.Prefix", getConfig().getString("MySQL.Prefix", ""));
+        MySQL_USER = getConfig().getString("Database.User", getConfig().getString("MySQL.User", "user"));
+        MySQL_PASSWORD = getConfig().getString("Database.Password", getConfig().getString("MySQL.Password", "password"));
+        MySQL_HOST = getConfig().getString("Database.Host", getConfig().getString("MySQL.Host", "localhost"));
+        MySQL_PORT = getConfig().getString("Database.Port", getConfig().getString("MySQL.Port", "3306"));
+        MySQL_DB = getConfig().getString("Database.Database", getConfig().getString("MySQL.Database", "mcpets_db"));
         blackListedWorlds = getConfig().getStringList("BlackListedWorlds");
 
         fastMount = getConfig().getBoolean("FastMount");
@@ -357,5 +388,14 @@ public class GlobalConfig extends AbstractConfig {
 
     public String getStringField(String path) {
         return getConfig().getString(path);
+    }
+
+    private Sound parseSound(String soundName, Sound defaultSound) {
+        if (soundName == null || soundName.trim().isEmpty()) return defaultSound;
+        try {
+            return Sound.valueOf(soundName.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return defaultSound;
+        }
     }
 }

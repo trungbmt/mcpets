@@ -24,7 +24,7 @@ import java.util.Map;
 
 public class PetEggManager {
 
-    private static final NamespacedKey EGG_KEY = new NamespacedKey(MCPets.getInstance(), "pet_egg_id");
+    private static final NamespacedKey EGG_KEY = new NamespacedKey("mcpets", "pet_egg_id");
 
     /**
      * Map default MMOItem IDs to pet IDs
@@ -67,7 +67,13 @@ public class PetEggManager {
             try {
                 ItemStack mmoItem = net.Indyuce.mmoitems.MMOItems.plugin.getItem(mmoType, mmoId);
                 if (mmoItem != null && mmoItem.getType() != Material.AIR) {
-                    return mmoItem.clone();
+                    ItemStack clone = mmoItem.clone();
+                    ItemMeta meta = clone.getItemMeta();
+                    if (meta != null) {
+                        meta.getPersistentDataContainer().set(EGG_KEY, PersistentDataType.STRING, petId.toLowerCase().trim());
+                        clone.setItemMeta(meta);
+                    }
+                    return clone;
                 }
             } catch (Throwable t) {
                 Bukkit.getConsoleSender().sendMessage("§c[MCPets] Failed to fetch MMOItem egg " + mmoType + ":" + mmoId + ": " + t.getMessage());
@@ -83,13 +89,12 @@ public class PetEggManager {
                     : pet.getId();
             meta.setDisplayName("§e§lTrứng Thú Cưng: " + petName);
             List<String> lore = new ArrayList<>();
-            lore.add("§8──────────────────────────");
-            lore.add(" §fQuả trứng ma thuật chứa linh thú đồng hành.");
-            lore.add(" §fChuột phải để ấp nở " + petName + "§f!");
-            lore.add("§8──────────────────────────");
-            lore.add("§eChuột phải để nhận thú cưng!");
+            lore.add("§7Trứng thú cưng ma thuật.");
+            lore.add("§7Chuột phải để ấp nở");
+            lore.add("§f" + petName + "§7.");
+            lore.add("§eChuột phải để mở khóa!");
             meta.setLore(lore);
-            meta.getPersistentDataContainer().set(EGG_KEY, PersistentDataType.STRING, petId.toLowerCase());
+            meta.getPersistentDataContainer().set(EGG_KEY, PersistentDataType.STRING, petId.toLowerCase().trim());
             fallback.setItemMeta(meta);
         }
         return fallback;
@@ -105,16 +110,17 @@ public class PetEggManager {
         if (item.hasItemMeta()) {
             String pdcId = item.getItemMeta().getPersistentDataContainer().get(EGG_KEY, PersistentDataType.STRING);
             if (pdcId != null && !pdcId.isEmpty()) {
-                return pdcId.toLowerCase();
+                return pdcId.toLowerCase().trim();
             }
         }
 
-        // 2. Check MMOItems
-        if (MCPets.isMMOItemsLoaded()) {
-            try {
-                String mmoId = net.Indyuce.mmoitems.MMOItems.getID(item);
-                if (mmoId != null) {
-                    mmoId = mmoId.toUpperCase();
+        // 2. Check MythicLib / MMOItems NBT directly
+        try {
+            io.lumine.mythic.lib.api.item.NBTItem nbt = io.lumine.mythic.lib.api.item.NBTItem.get(item);
+            if (nbt != null) {
+                String mmoId = nbt.getString("MMOITEMS_ITEM_ID");
+                if (mmoId != null && !mmoId.trim().isEmpty()) {
+                    mmoId = mmoId.toUpperCase().trim();
                     // Check registered pets
                     for (Pet p : Pet.getObjectPets()) {
                         if (p.getEggMmoItemId() != null && p.getEggMmoItemId().equalsIgnoreCase(mmoId)) {
@@ -130,6 +136,19 @@ public class PetEggManager {
                         if (direct != null) return direct.getId();
                         Pet exact = Pet.getFromId(petSuffix);
                         if (exact != null) return exact.getId();
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        // 3. Fallback: Check MMOItems class API if loaded
+        if (MCPets.isMMOItemsLoaded()) {
+            try {
+                String mmoId = net.Indyuce.mmoitems.MMOItems.getID(io.lumine.mythic.lib.api.item.NBTItem.get(item));
+                if (mmoId != null) {
+                    mmoId = mmoId.toUpperCase().trim();
+                    if (MMO_EGG_TO_PET.containsKey(mmoId)) {
+                        return MMO_EGG_TO_PET.get(mmoId);
                     }
                 }
             } catch (Throwable ignored) {}
@@ -149,7 +168,7 @@ public class PetEggManager {
 
         Pet pet = Pet.getFromId(petId);
         if (pet == null) {
-            player.sendMessage("§c[Thú Cưng] Thú cưng tương ứng với trứng này không tồn tại (" + petId + ").");
+            player.sendMessage(Utils.toComponentWithPrefix("§cThú cưng tương ứng với trứng này không tồn tại (" + petId + ")."));
             return true;
         }
 
@@ -159,16 +178,21 @@ public class PetEggManager {
 
         PlayerData pd = PlayerData.get(player.getUniqueId());
         if (pd != null && pd.isPetUnlocked(pet.getId())) {
-            player.sendMessage("§c[Thú Cưng] Bạn đã sở hữu thú cưng " + petDisplayName + "§c rồi! Không thể dùng thêm trứng này.");
+            player.sendMessage(Utils.toComponentWithPrefix("§cBạn đã sở hữu thú cưng " + petDisplayName + "§c rồi! Không thể dùng thêm trứng này."));
             player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
             return true;
         }
 
-        // Consume 1 egg item
-        if (item.getAmount() > 1) {
-            item.setAmount(item.getAmount() - 1);
-        } else {
-            player.getInventory().setItemInMainHand(null);
+        // Consume 1 egg item properly from player hand
+        ItemStack hand = player.getInventory().getItemInMainHand();
+        if (hand != null && hand.getType() != Material.AIR) {
+            if (hand.getAmount() > 1) {
+                hand.setAmount(hand.getAmount() - 1);
+                player.getInventory().setItemInMainHand(hand);
+            } else {
+                player.getInventory().setItemInMainHand(null);
+            }
+            player.updateInventory();
         }
 
         // Unlock the pet
@@ -202,7 +226,8 @@ public class PetEggManager {
             player.playSound(loc, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
         } catch (Throwable ignored) {}
 
-        player.sendMessage("§a§l[ẤP NỞ THÀNH CÔNG] §fChúc mừng! Bạn đã ấp nở thành công thú cưng " + petDisplayName + "§f!");
+        player.sendMessage(Utils.toComponentWithPrefix("§aChúc mừng! Bạn đã ấp nở thành công thú cưng " + petDisplayName + "§a!"));
+        Bukkit.getConsoleSender().sendMessage("§a[MCPets] Player " + player.getName() + " hatched egg for " + pet.getId() + ". Now unlocked: " + (pd != null && pd.isPetUnlocked(pet.getId())));
         return true;
     }
 }

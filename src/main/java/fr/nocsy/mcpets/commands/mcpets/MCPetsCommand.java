@@ -6,6 +6,7 @@ import fr.nocsy.mcpets.commands.CCommand;
 import fr.nocsy.mcpets.commands.tabcompleters.MCPetsCommandTabCompleter;
 import fr.nocsy.mcpets.data.config.Language;
 import fr.nocsy.mcpets.data.inventories.PetMenu;
+import fr.nocsy.mcpets.utils.Utils;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
@@ -75,7 +76,7 @@ public class MCPetsCommand implements CCommand {
             for(AArgument argument : outcomes) {
                 if(argument.nameMatchesButIncomplete()) {
                     if (argument.getUsage() != null) {
-                        sender.sendMessage("§cMissing arguments. Usage: §e" + argument.getUsage());
+                        sender.sendMessage(Utils.toComponentWithPrefix("§cMissing arguments. Usage: §e" + argument.getUsage()));
                     } else {
                         Language.USAGE.sendMessage(sender);
                     }

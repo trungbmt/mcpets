@@ -6,6 +6,7 @@ import fr.nocsy.mcpets.data.Pet;
 import fr.nocsy.mcpets.data.config.FormatArg;
 import fr.nocsy.mcpets.data.config.Language;
 import fr.nocsy.mcpets.data.livingpets.PetEggManager;
+import fr.nocsy.mcpets.utils.Utils;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -71,9 +72,9 @@ public class ArgumentEgg extends AArgument {
                 ? pet.getIcon().getItemMeta().getDisplayName()
                 : pet.getId();
 
-        sender.sendMessage("§aGave " + amount + "x Pet Egg (" + petName + "§a) to §e" + finalTarget.getName());
+        sender.sendMessage(Utils.toComponentWithPrefix("§aGave " + amount + "x Pet Egg (" + petName + "§a) to §e" + finalTarget.getName()));
         if (sender != finalTarget) {
-            finalTarget.sendMessage("§aBạn nhận được " + amount + "x Trứng Thú Cưng (" + petName + "§a)!");
+            finalTarget.sendMessage(Utils.toComponentWithPrefix("§aBạn nhận được " + amount + "x Trứng Thú Cưng (" + petName + "§a)!"));
         }
     }
 }

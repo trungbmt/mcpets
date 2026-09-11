@@ -41,11 +41,28 @@ public class PetInteractionMenu {
         inventory.setItem(5, Items.EQUIPMENT.getItem());
         if (GlobalConfig.getInstance().isMountable() && pet.isMountable())
             inventory.setItem(6, Items.MOUNT.getItem());
+        else
+            inventory.setItem(6, buildUnmountableItem());
         if (pet.getInventorySize() > 0)
             inventory.setItem(7, Items.INVENTORY.getItem());
         else
             inventory.setItem(7, buildEmptyInventoryItem());
         inventory.setItem(4, pet.buildItem(Items.petInfo(pet), true));
+    }
+
+    private ItemStack buildUnmountableItem() {
+        ItemStack item = Items.MOUNT.getItem().clone();
+        org.bukkit.inventory.meta.ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.displayName(fr.nocsy.mcpets.utils.Utils.toComponent("§cCưỡi Pet §7(Không thể cưỡi)"));
+            meta.lore(fr.nocsy.mcpets.utils.Utils.toComponents(
+                "§7Linh thú này §ckhông hỗ trợ cưỡi§7.\n" +
+                "§7Chỉ những linh thú có yên cưỡi mới có thể cưỡi được."
+            ));
+            fr.nocsy.mcpets.utils.PDCTag.set(meta, Items.MOUNT.getLocalizedName());
+            item.setItemMeta(meta);
+        }
+        return item;
     }
 
     private ItemStack buildEmptyInventoryItem() {

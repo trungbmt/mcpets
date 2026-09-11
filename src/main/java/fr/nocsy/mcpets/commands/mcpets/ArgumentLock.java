@@ -50,7 +50,7 @@ public class ArgumentLock extends AArgument {
                 ? pet.getIcon().getItemMeta().getDisplayName()
                 : pet.getId();
 
-        sender.sendMessage("§cĐã khóa/thu hồi thú cưng " + petName + " §ccủa §e" + target.getName());
-        target.sendMessage("§cThú cưng " + petName + " §ccủa bạn đã bị khóa.");
+        sender.sendMessage(Utils.toComponentWithPrefix("§cĐã khóa/thu hồi thú cưng " + petName + " §ccủa §e" + target.getName()));
+        target.sendMessage(Utils.toComponentWithPrefix("§cThú cưng " + petName + " §ccủa bạn đã bị khóa."));
     }
 }

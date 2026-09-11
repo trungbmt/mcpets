@@ -26,14 +26,12 @@ public class PetHealthPlaceholder extends PetPlaceholder<Integer> implements Int
             return (int) pet.getPetStats().getCurrentHealth();
         }
 
-        SkillMetadata skillMetadata = context.skillMetadata();
-        if (skillMetadata == null) return 0;
+        org.bukkit.entity.Entity entity = getBukkitEntity(context);
+        if (entity instanceof org.bukkit.entity.LivingEntity living) {
+            return (int) living.getHealth();
+        }
 
-        SkillCaster caster = skillMetadata.getCaster();
-        if (caster == null) return 0;
-        if (caster.getEntity() == null) return 0;
-
-        return (int) caster.getEntity().getHealth();
+        return 0;
     }
 
 }

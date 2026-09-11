@@ -29,18 +29,39 @@ public class PetStatsSerializer {
     @Getter
     private int level;
 
+    @Getter
+    private double healthSpread;
+    @Getter
+    private double regenSpread;
+    @Getter
+    private double damageSpread;
+    @Getter
+    private double resistanceSpread;
+    @Getter
+    private double powerSpread;
+
     private PetStatsSerializer(String petId,
                               UUID petOwner,
                               double currentHealth,
                               double experience,
                               String levelId,
-                              int level) {
+                              int level,
+                              double healthSpread,
+                              double regenSpread,
+                              double damageSpread,
+                              double resistanceSpread,
+                              double powerSpread) {
         this.petId = petId;
         this.petOwner = petOwner;
         this.currentHealth = currentHealth;
         this.experience = experience;
         this.levelId = levelId;
         this.level = level;
+        this.healthSpread = healthSpread;
+        this.regenSpread = regenSpread;
+        this.damageSpread = damageSpread;
+        this.resistanceSpread = resistanceSpread;
+        this.powerSpread = powerSpread;
     }
 
     /**
@@ -48,12 +69,19 @@ public class PetStatsSerializer {
      */
     public static PetStatsSerializer build(@NotNull PetStats stats) {
         String lvlId = stats.getCurrentLevel() != null ? stats.getCurrentLevel().getLevelId() : "default";
-        return new PetStatsSerializer(stats.getPet().getId(),
-                                    stats.getPet().getOwner(),
+        String id = (stats.getPet() != null) ? stats.getPet().getId() : "";
+        UUID owner = (stats.getPet() != null) ? stats.getPet().getOwner() : null;
+        return new PetStatsSerializer(id,
+                                    owner,
                                     stats.getCurrentHealth(),
                                     stats.getExperience(),
                                     lvlId,
-                                    stats.getLevel());
+                                    stats.getLevel(),
+                                    stats.getHealthSpread(),
+                                    stats.getRegenSpread(),
+                                    stats.getDamageSpread(),
+                                    stats.getResistanceSpread(),
+                                    stats.getPowerSpread());
     }
 
     /**
@@ -63,7 +91,7 @@ public class PetStatsSerializer {
         Pet template = Pet.getFromId(petId);
         if (template == null)
             return null;
-        Pet pet = template.clone();
+        Pet pet = template.copy();
         pet.setOwner(petOwner);
 
         int resolvedLevel = level;
@@ -83,7 +111,10 @@ public class PetStatsSerializer {
             }
         }
 
-        return new PetStats(pet, experience, currentHealth, resolvedLevel);
+        PetStats stats = new PetStats(pet, experience, currentHealth, resolvedLevel,
+                healthSpread, regenSpread, damageSpread, resistanceSpread, powerSpread);
+        pet.setPetStats(stats);
+        return stats;
     }
 
     /**
