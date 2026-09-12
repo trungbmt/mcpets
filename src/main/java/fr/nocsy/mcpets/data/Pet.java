@@ -49,6 +49,7 @@ import fr.nocsy.mcpets.data.config.GlobalConfig;
 import fr.nocsy.mcpets.data.livingpets.PetLevel;
 import fr.nocsy.mcpets.data.livingpets.PetPhase;
 import fr.nocsy.mcpets.data.livingpets.PetStats;
+import fr.nocsy.mcpets.data.livingpets.PetLootManager;
 import fr.nocsy.mcpets.events.PetCastSkillEvent;
 import fr.nocsy.mcpets.events.EntityMountPetEvent;
 import fr.nocsy.mcpets.modeler.bone.AbstractNameTag;
@@ -234,6 +235,36 @@ public class Pet implements Cloneable {
     private ActiveMob activeMob;
 
     @Getter
+    @Setter
+    private UUID entityUUID;
+
+    private transient java.lang.ref.WeakReference<Entity> bukkitEntityRef;
+
+    public void setBukkitEntityRef(Entity ent) {
+        if (ent != null) {
+            this.bukkitEntityRef = new java.lang.ref.WeakReference<>(ent);
+        } else {
+            this.bukkitEntityRef = null;
+        }
+    }
+
+    public Entity getBukkitEntity() {
+        if (activeMob != null && activeMob.getEntity() != null && activeMob.getEntity().getBukkitEntity() != null) {
+            return activeMob.getEntity().getBukkitEntity();
+        }
+        if (bukkitEntityRef != null) {
+            Entity ref = bukkitEntityRef.get();
+            if (ref != null && ref.isValid() && !ref.isDead()) {
+                return ref;
+            }
+        }
+        if (entityUUID != null) {
+            return Bukkit.getEntity(entityUUID);
+        }
+        return null;
+    }
+
+    @Getter
     // Is the pet invulnerable ?
     private boolean invulnerable;
 
@@ -264,6 +295,32 @@ public class Pet implements Cloneable {
     // AI variable
     private int task = 0;
     private boolean taskRunning = false;
+
+    // Pet Loot variables
+    @Getter
+    @Setter
+    private boolean lootEnabled = true;
+
+    @Getter
+    @Setter
+    private double lootRadius = -1; // -1 means use global default
+
+    @Getter
+    @Setter
+    private transient UUID targetLootItemUUID = null;
+
+    @Getter
+    @Setter
+    private transient int targetLootTicks = 0;
+
+    @Getter
+    @Setter
+    private transient int lootCooldownTicks = 0;
+
+    public void clearTargetLoot() {
+        this.targetLootItemUUID = null;
+        this.targetLootTicks = 0;
+    }
 
     /**
      * Constructor only used to create a fundamental Pet. If you wish to use a pet instance, please refer to copy()
@@ -384,12 +441,20 @@ public class Pet implements Cloneable {
      */
     public static Pet getFromEntity(final Entity ent) {
         if (ent == null) return null;
+        if (ent.isDead() || !ent.isValid()) {
+            try {
+                ent.removeMetadata("AlmPet", MCPets.getInstance());
+            } catch (Throwable ignored) {}
+            return null;
+        }
 
         // 1. Direct metadata check - prefer Pet with a non-null owner
         if (ent.hasMetadata("AlmPet")) {
             Pet unownedFallback = null;
             for (MetadataValue meta : ent.getMetadata("AlmPet")) {
                 if (meta != null && meta.value() instanceof Pet p) {
+                    p.setEntityUUID(ent.getUniqueId());
+                    p.setBukkitEntityRef(ent);
                     if (p.getOwner() != null) {
                         return p;
                     }
@@ -405,6 +470,8 @@ public class Pet implements Cloneable {
         final UUID entUuid = ent.getUniqueId();
         Pet mapPet = findPetByEntityUUID(entUuid);
         if (mapPet != null) {
+            mapPet.setEntityUUID(entUuid);
+            mapPet.setBukkitEntityRef(ent);
             ent.setMetadata("AlmPet", new FixedMetadataValue(MCPets.getInstance(), mapPet));
             return mapPet;
         }
@@ -440,10 +507,14 @@ public class Pet implements Cloneable {
     }
 
     private static Pet findPetByEntityUUID(UUID uuid) {
+        if (uuid == null) return null;
         for (List<?> petList : new ArrayList<>(activePets.values())) {
             if (petList == null) continue;
             for (Object obj : petList) {
                 if (obj instanceof Pet p) {
+                    if (uuid.equals(p.getEntityUUID())) {
+                        return p;
+                    }
                     if (p.getActiveMob() != null && p.getActiveMob().getEntity() != null) {
                         Entity bukkitEnt = p.getActiveMob().getEntity().getBukkitEntity();
                         if (bukkitEnt != null && bukkitEnt.getUniqueId().equals(uuid)) {
@@ -966,6 +1037,10 @@ public class Pet implements Cloneable {
                     return MYTHIC_MOB_NULL;
                 }
 
+                this.entityUUID = ent.getUniqueId();
+                this.bukkitEntityRef = new java.lang.ref.WeakReference<>(ent);
+                ent.setMetadata("AlmPet", new FixedMetadataValue(MCPets.getInstance(), this));
+
                 // We try to fetch the mob within the MythicMobs registry
                 final Optional<ActiveMob> maybeHere = MCPets.getMythicMobs().getMobManager().getActiveMob(ent.getUniqueId());
                 maybeHere.ifPresent(this::setActiveMob);
@@ -1207,10 +1282,14 @@ public class Pet implements Cloneable {
         // Then we set the active mob to the new active mob
         // And we setup the default pet parameters
         activeMob = mob;
-        final Entity ent = mob.getEntity().getBukkitEntity();
-
-        // Put the Metadata on the pet that characterizes it so we can identify it later
-        ent.setMetadata("AlmPet", new FixedMetadataValue(MCPets.getInstance(), this));
+        if (mob.getEntity() != null) {
+            this.entityUUID = mob.getEntity().getUniqueId();
+            final Entity ent = mob.getEntity().getBukkitEntity();
+            if (ent != null) {
+                this.bukkitEntityRef = new java.lang.ref.WeakReference<>(ent);
+                ent.setMetadata("AlmPet", new FixedMetadataValue(MCPets.getInstance(), this));
+            }
+        }
 
         if (petStats != null && petStats.getCurrentLevel() != null) {
             petStats.refreshMaxHealth();
@@ -1286,6 +1365,11 @@ public class Pet implements Cloneable {
 
                 final double distance = Utils.distance(ownerLoc, petLoc);
 
+                // Physical Pet Looting AI
+                if (PetLootManager.processLooting(getInstance(), p, petLoc, ownerLoc, distance)) {
+                    return;
+                }
+
                 // Following AI System
                 if (distance < getInstance().getComingBackRange()) {
                     // If the pet is too close then it stops
@@ -1351,56 +1435,72 @@ public class Pet implements Cloneable {
             }
         }
 
-        if (activeMob != null) {
-
-            MCPets.getModeler().dismountAll(activeMob.getEntity().getUniqueId());
-
-            // If it's not a death, we don't let the death animation happen
-            if (reason != PetDespawnReason.DEATH) {
-                // Do we have a despawn skill to trigger or a skin swap?
-                final Skill despawnSkillMM = Utils.getSkill(despawnSkill);
-                if (despawnSkillMM != null
-                        && reason != PetDespawnReason.SKIN) {
-                    try {
-                        despawnSkillMM.execute(new SkillMetadataImpl(SkillTriggers.CUSTOM, activeMob, activeMob.getEntity()));
-                    } catch (final Exception ex) {
-                        if (activeMob.getEntity() != null && activeMob.getEntity().getBukkitEntity() != null) {
-                            activeMob.getEntity().getBukkitEntity().remove();
-                            activeMob.despawn();
-                            activeMob.remove();
-                        }
-                    }
-                } else {
-                    MCPets.getModeler().removeModel(activeMob.getEntity().getUniqueId());
-                    activeMob.despawn();
-                    activeMob.remove();
-                    if (activeMob.getEntity() != null)
-                        activeMob.getEntity().remove();
-                    if (activeMob.getEntity() != null && activeMob.getEntity().getBukkitEntity() != null)
-                        activeMob.getEntity().getBukkitEntity().remove();
-                }
-            }
-
-            activeMob = null;
-
-            Pet.removeActivePet(owner, this);
-            Debugger.send("§b[DESPAWN] Removed pet " + id + " from active list");
-            if (GlobalConfig.getInstance().isSpawnPetAfterServerRestart()) {
-                if (reason == PetDespawnReason.REVOKE || reason == PetDespawnReason.DISMOUNT || reason == PetDespawnReason.UNKNOWN) {
-                    final PlayerData pd = PlayerData.get(owner);
-                    if (pd != null) {
-                        pd.setLastActivePet("");
-                        pd.save();
-                    }
-                }
-            }
-            syncActivePetsToDb(reason);
-            return true;
+        // 1. Resolve entity UUID and Bukkit entity instance before doing any cleanup
+        UUID entUuid = this.entityUUID;
+        Entity bukkitEnt = null;
+        if (activeMob != null && activeMob.getEntity() != null) {
+            entUuid = activeMob.getEntity().getUniqueId();
+            bukkitEnt = activeMob.getEntity().getBukkitEntity();
+        }
+        if (bukkitEnt == null && this.bukkitEntityRef != null) {
+            bukkitEnt = this.bukkitEntityRef.get();
+        }
+        if (bukkitEnt == null && entUuid != null) {
+            bukkitEnt = Bukkit.getEntity(entUuid);
+        }
+        if (entUuid == null && bukkitEnt != null) {
+            entUuid = bukkitEnt.getUniqueId();
         }
 
-        Debugger.send("§cActive mob was not found, so it could not be despawned.");
+        // 2. Modeler cleanup: dismount riders & remove ModelEngine model
+        if (entUuid != null) {
+            try {
+                if (MCPets.getModeler() != null) {
+                    MCPets.getModeler().dismountAll(entUuid);
+                    MCPets.getModeler().removeModel(entUuid);
+                }
+            } catch (final Throwable ignored) {}
+        }
+
+        // 3. Trigger despawn skill if present (and not death/skin)
+        if (reason != PetDespawnReason.DEATH && reason != PetDespawnReason.SKIN && activeMob != null && activeMob.getEntity() != null) {
+            final Skill despawnSkillMM = Utils.getSkill(despawnSkill);
+            if (despawnSkillMM != null) {
+                try {
+                    despawnSkillMM.execute(new SkillMetadataImpl(SkillTriggers.CUSTOM, activeMob, activeMob.getEntity()));
+                } catch (final Throwable ignored) {}
+            }
+        }
+
+        // 4. Force-remove the Bukkit entity so it NEVER lingers as a naked vanilla mob (e.g. Wolf)
+        if (bukkitEnt != null) {
+            try {
+                bukkitEnt.removeMetadata("AlmPet", MCPets.getInstance());
+                bukkitEnt.remove();
+            } catch (final Throwable ignored) {}
+        }
+
+        // 5. Clean up MythicMobs ActiveMob
+        if (activeMob != null) {
+            try {
+                if (activeMob.getEntity() != null) {
+                    activeMob.getEntity().remove();
+                }
+            } catch (final Throwable ignored) {}
+            try {
+                activeMob.despawn();
+            } catch (final Throwable ignored) {}
+            try {
+                activeMob.remove();
+            } catch (final Throwable ignored) {}
+            activeMob = null;
+        }
+
+        this.entityUUID = null;
+        this.bukkitEntityRef = null;
+
         Pet.removeActivePet(owner, this);
-        Debugger.send("§b[DESPAWN] Removed pet " + id + " from active list (no active mob)");
+        Debugger.send("§b[DESPAWN] Removed pet " + id + " from active list");
         if (GlobalConfig.getInstance().isSpawnPetAfterServerRestart()) {
             if (reason == PetDespawnReason.REVOKE || reason == PetDespawnReason.DISMOUNT || reason == PetDespawnReason.UNKNOWN) {
                 final PlayerData pd = PlayerData.get(owner);
@@ -1411,7 +1511,7 @@ public class Pet implements Cloneable {
             }
         }
         syncActivePetsToDb(reason);
-        return false;
+        return true;
     }
 
     /**
@@ -1626,11 +1726,17 @@ public class Pet implements Cloneable {
         pet.setIcon(icon);
         pet.setSignalStick(signalStick);
         pet.setOwner(owner);
+        pet.setEntityUUID(entityUUID);
+        if (bukkitEntityRef != null && bukkitEntityRef.get() != null) {
+            pet.setBukkitEntityRef(bukkitEntityRef.get());
+        }
         if (activeMob != null) pet.setActiveMob(activeMob);
         pet.setSignals(signals);
         pet.setEnableSignalStickFromMenu(enableSignalStickFromMenu);
         pet.setEggMmoItemType(eggMmoItemType);
         pet.setEggMmoItemId(eggMmoItemId);
+        pet.setLootEnabled(lootEnabled);
+        pet.setLootRadius(lootRadius);
         if (petStats != null) {
             pet.setPetStats(petStats);
             petStats.setPet(pet);

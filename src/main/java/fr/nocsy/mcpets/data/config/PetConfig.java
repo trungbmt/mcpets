@@ -209,6 +209,13 @@ public class PetConfig extends AbstractConfig {
         pet.setEggMmoItemType(getConfig().getString("EggItem.MMOItemType", "PET_EGG"));
         pet.setEggMmoItemId(getConfig().getString("EggItem.MMOItemId", null));
 
+        if (getConfig().contains("LootItems.Enabled")) {
+            pet.setLootEnabled(getConfig().getBoolean("LootItems.Enabled"));
+        }
+        if (getConfig().contains("LootItems.Radius")) {
+            pet.setLootRadius(getConfig().getDouble("LootItems.Radius"));
+        }
+
         final ItemStack icon = legacyItemRead(pet.getIcon(), true, pet.toString(), "§cIcon (not set)", "Icon");
         pet.setIcon(icon);
 

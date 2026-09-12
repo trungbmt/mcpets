@@ -198,10 +198,6 @@ public class MCPets extends JavaPlugin {
         // IllegalStateException (zip file closed) if a listener fires after disable.
         EditorConversation.clearAll();
 
-        if (modeler != null) {
-            modeler.unregisterListeners();
-        }
-
         // Run all DB saves on a separate thread to avoid freezing the main thread
         final CompletableFuture<Void> saveFuture = CompletableFuture.runAsync(() -> {
             PetStats.saveAll();
@@ -247,6 +243,11 @@ public class MCPets extends JavaPlugin {
         }
 
         Pet.clearPets();
+
+        if (modeler != null) {
+            modeler.unregisterListeners();
+        }
+
         Databases.closeConnection();
     }
 

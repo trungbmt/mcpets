@@ -32,6 +32,7 @@ import fr.nocsy.mcpets.data.config.FormatArg;
 import fr.nocsy.mcpets.data.inventories.PetMenu;
 import fr.nocsy.mcpets.data.inventories.PetInventory;
 import fr.nocsy.mcpets.data.inventories.PetInventoryHolder;
+import fr.nocsy.mcpets.data.inventories.PetInteractionMenu;
 
 public class PetInteractionMenuListener implements Listener {
 
@@ -100,6 +101,8 @@ public class PetInteractionMenuListener implements Listener {
 
     public static void revoke(final Player p, @NotNull final Pet pet) {
         pet.despawn(PetDespawnReason.REVOKE);
+        p.removeMetadata("AlmPetInteracted", MCPets.getInstance());
+        p.removeMetadata("AlmPetOp", MCPets.getInstance());
         Language.REVOKED.sendMessage(p);
     }
 
@@ -154,6 +157,9 @@ public class PetInteractionMenuListener implements Listener {
 
                 if (localizedName.equals(Items.MOUNT.getLocalizedName())) {
                     mount(p, pet);
+                } else if (localizedName.equals(PetInteractionMenu.AUTOLOOT_TAG)) {
+                    toggleLoot(p, pet);
+                    return;
                 } else if (localizedName.equals(Items.RENAME.getLocalizedName())) {
                     changeName(p);
                 } else if (localizedName.equals(Items.INVENTORY.getLocalizedName())) {
@@ -169,6 +175,30 @@ public class PetInteractionMenuListener implements Listener {
                 p.closeInventory();
             }
         }
+    }
+
+    public static void toggleLoot(final Player p, final Pet pet) {
+        if (pet == null) return;
+        boolean newState = !pet.isLootEnabled();
+        pet.setLootEnabled(newState);
+        if (!newState) {
+            pet.clearTargetLoot();
+        }
+
+        if (newState) {
+            p.playSound(p.getLocation(), org.bukkit.Sound.BLOCK_NOTE_BLOCK_BELL, 1.0f, 1.5f);
+            p.sendMessage(GlobalConfig.getInstance().getPrefix() + "§aĐã BẬT tính năng tự động nhặt đồ cho Pet của bạn!");
+        } else {
+            p.playSound(p.getLocation(), org.bukkit.Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 0.8f);
+            p.sendMessage(GlobalConfig.getInstance().getPrefix() + "§cĐã TẮT tính năng tự động nhặt đồ cho Pet của bạn!");
+        }
+
+        new BukkitRunnable() {
+            @Override
+            public void run() {
+                new PetInteractionMenu(pet, p.getUniqueId()).open(p);
+            }
+        }.runTaskLater(MCPets.getInstance(), 1L);
     }
 
     private static final java.util.Set<UUID> processedThisTick = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());

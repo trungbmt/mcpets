@@ -73,33 +73,49 @@ public class PetListener implements Listener {
 
         Pet pet = Pet.getFromEntity(ent);
 
-        if (pet != null && pet.getOwner() != null &&
-                pet.getOwner().equals(p.getUniqueId())) {
-            PetOwnerInteractEvent event = new PetOwnerInteractEvent(pet);
-            Utils.callEvent(event);
-            if (event.isCancelled()) return;
-
-            // Check if this is a mount and open the appropriate menu
-            if (pet.isMount()) {
-                MountInteractionMenu menu = new MountInteractionMenu(pet, p.getUniqueId());
-                pet.setLastInteractedWith(p);
-                menu.open(p);
-            } else {
-                PetInteractionMenu menu = new PetInteractionMenu(pet, p.getUniqueId());
-                pet.setLastInteractedWith(p);
-                menu.open(p);
+        if (pet != null) {
+            // Check if this entity is an orphan/ghost pet entity
+            boolean isActive = pet.getOwner() != null && Pet.getActivePetsForOwner(pet.getOwner()).contains(pet);
+            if (pet.isRemoved() || !isActive || pet.getActiveMob() == null) {
+                // Ghost/orphan entity cleanup
+                pet.despawn(PetDespawnReason.UNKNOWN);
+                try {
+                    if (MCPets.getModeler() != null) {
+                        MCPets.getModeler().removeModel(ent.getUniqueId());
+                    }
+                    ent.removeMetadata("AlmPet", MCPets.getInstance());
+                    ent.remove();
+                } catch (Throwable ignored) {}
+                return;
             }
-        }
-        if (pet != null && p.isOp()) {
-            // Check if this is a mount and open the appropriate menu
-            if (pet.isMount()) {
-                MountInteractionMenu menu = new MountInteractionMenu(pet, pet.getOwner());
-                pet.setLastOpInteracted(p);
-                menu.open(p);
-            } else {
-                PetInteractionMenu menu = new PetInteractionMenu(pet, pet.getOwner());
-                pet.setLastOpInteracted(p);
-                menu.open(p);
+
+            if (pet.getOwner() != null && pet.getOwner().equals(p.getUniqueId())) {
+                PetOwnerInteractEvent event = new PetOwnerInteractEvent(pet);
+                Utils.callEvent(event);
+                if (event.isCancelled()) return;
+
+                // Check if this is a mount and open the appropriate menu
+                if (pet.isMount()) {
+                    MountInteractionMenu menu = new MountInteractionMenu(pet, p.getUniqueId());
+                    pet.setLastInteractedWith(p);
+                    menu.open(p);
+                } else {
+                    PetInteractionMenu menu = new PetInteractionMenu(pet, p.getUniqueId());
+                    pet.setLastInteractedWith(p);
+                    menu.open(p);
+                }
+            }
+            if (p.isOp()) {
+                // Check if this is a mount and open the appropriate menu
+                if (pet.isMount()) {
+                    MountInteractionMenu menu = new MountInteractionMenu(pet, pet.getOwner());
+                    pet.setLastOpInteracted(p);
+                    menu.open(p);
+                } else {
+                    PetInteractionMenu menu = new PetInteractionMenu(pet, pet.getOwner());
+                    pet.setLastOpInteracted(p);
+                    menu.open(p);
+                }
             }
         }
     }
@@ -116,32 +132,48 @@ public class PetListener implements Listener {
 
         Pet pet = Pet.getFromEntity(ent);
 
-        if (pet != null && pet.getOwner() != null && pet.getOwner().equals(p.getUniqueId())) {
-            if (pet.isMount()) {
-                MountInteractionMenu menu = new MountInteractionMenu(pet, p.getUniqueId());
-                pet.setLastInteractedWith(p);
-                menu.open(p);
-            } else {
-                PetInteractionMenu menu = new PetInteractionMenu(pet, p.getUniqueId());
-                pet.setLastInteractedWith(p);
-                menu.open(p);
+        if (pet != null) {
+            boolean isActive = pet.getOwner() != null && Pet.getActivePetsForOwner(pet.getOwner()).contains(pet);
+            if (pet.isRemoved() || !isActive || pet.getActiveMob() == null) {
+                // Ghost/orphan entity cleanup
+                pet.despawn(PetDespawnReason.UNKNOWN);
+                try {
+                    if (MCPets.getModeler() != null) {
+                        MCPets.getModeler().removeModel(ent.getUniqueId());
+                    }
+                    ent.removeMetadata("AlmPet", MCPets.getInstance());
+                    ent.remove();
+                } catch (Throwable ignored) {}
+                return;
             }
-            e.setCancelled(true);
-            e.setDamage(0);
-        }
-        if (pet != null && p.isOp()) {
-            // Check if this is a mount and open the appropriate menu
-            if (pet.isMount()) {
-                MountInteractionMenu menu = new MountInteractionMenu(pet, pet.getOwner());
-                pet.setLastOpInteracted(p);
-                menu.open(p);
-            } else {
-                PetInteractionMenu menu = new PetInteractionMenu(pet, pet.getOwner());
-                pet.setLastOpInteracted(p);
-                menu.open(p);
+
+            if (pet.getOwner() != null && pet.getOwner().equals(p.getUniqueId())) {
+                if (pet.isMount()) {
+                    MountInteractionMenu menu = new MountInteractionMenu(pet, p.getUniqueId());
+                    pet.setLastInteractedWith(p);
+                    menu.open(p);
+                } else {
+                    PetInteractionMenu menu = new PetInteractionMenu(pet, p.getUniqueId());
+                    pet.setLastInteractedWith(p);
+                    menu.open(p);
+                }
+                e.setCancelled(true);
+                e.setDamage(0);
             }
-            e.setCancelled(true);
-            e.setDamage(0);
+            if (p.isOp()) {
+                // Check if this is a mount and open the appropriate menu
+                if (pet.isMount()) {
+                    MountInteractionMenu menu = new MountInteractionMenu(pet, pet.getOwner());
+                    pet.setLastOpInteracted(p);
+                    menu.open(p);
+                } else {
+                    PetInteractionMenu menu = new PetInteractionMenu(pet, pet.getOwner());
+                    pet.setLastOpInteracted(p);
+                    menu.open(p);
+                }
+                e.setCancelled(true);
+                e.setDamage(0);
+            }
         }
     }
 

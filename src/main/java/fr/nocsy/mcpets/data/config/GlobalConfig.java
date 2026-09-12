@@ -152,6 +152,22 @@ public class GlobalConfig extends AbstractConfig {
     @Getter
     private double mmocoreExpShare;
 
+    // Pet Loot Settings
+    @Getter
+    private boolean petLootEnabled = true;
+    @Getter
+    private double petLootSearchRadius = 8.0;
+    @Getter
+    private double petLootMaxLeashDistance = 12.0;
+    @Getter
+    private int petLootTimeoutTicks = 6;
+    @Getter
+    private boolean petLootPickupSound = true;
+    @Getter
+    private boolean petLootParticle = true;
+    @Getter
+    private boolean petLootFallbackPetInventory = true;
+
     public static GlobalConfig getInstance() {
         if (instance == null)
             instance = new GlobalConfig();
@@ -270,6 +286,21 @@ public class GlobalConfig extends AbstractConfig {
         if (getConfig().get("MMOCoreExpShare") == null)
             getConfig().set("MMOCoreExpShare", 0.10);
 
+        if (getConfig().get("PetLoot.Enabled") == null)
+            getConfig().set("PetLoot.Enabled", true);
+        if (getConfig().get("PetLoot.SearchRadius") == null)
+            getConfig().set("PetLoot.SearchRadius", 8.0);
+        if (getConfig().get("PetLoot.MaxLeashDistance") == null)
+            getConfig().set("PetLoot.MaxLeashDistance", 12.0);
+        if (getConfig().get("PetLoot.TimeoutSeconds") == null)
+            getConfig().set("PetLoot.TimeoutSeconds", 3.0);
+        if (getConfig().get("PetLoot.PickupSound") == null)
+            getConfig().set("PetLoot.PickupSound", true);
+        if (getConfig().get("PetLoot.Particle") == null)
+            getConfig().set("PetLoot.Particle", true);
+        if (getConfig().get("PetLoot.FallbackPetInventory") == null)
+            getConfig().set("PetLoot.FallbackPetInventory", true);
+
         save();
         reload();
     }
@@ -376,6 +407,15 @@ public class GlobalConfig extends AbstractConfig {
         maxActivePets = getConfig().getInt("MaxActivePets");
         maxActiveMounts = getConfig().getInt("MaxActiveMounts");
         mmocoreExpShare = getConfig().getDouble("MMOCoreExpShare", 0.10);
+
+        petLootEnabled = getConfig().getBoolean("PetLoot.Enabled", true);
+        petLootSearchRadius = getConfig().getDouble("PetLoot.SearchRadius", 8.0);
+        petLootMaxLeashDistance = getConfig().getDouble("PetLoot.MaxLeashDistance", 12.0);
+        double timeoutSec = getConfig().getDouble("PetLoot.TimeoutSeconds", 3.0);
+        petLootTimeoutTicks = Math.max(1, (int) Math.round(timeoutSec * 2));
+        petLootPickupSound = getConfig().getBoolean("PetLoot.PickupSound", true);
+        petLootParticle = getConfig().getBoolean("PetLoot.Particle", true);
+        petLootFallbackPetInventory = getConfig().getBoolean("PetLoot.FallbackPetInventory", true);
     }
 
     public boolean hasBlackListedWorld(String worldName) {
