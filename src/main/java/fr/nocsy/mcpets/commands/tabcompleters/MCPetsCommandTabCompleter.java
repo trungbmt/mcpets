@@ -70,6 +70,7 @@ public class MCPetsCommandTabCompleter implements TabCompleter {
                     completed.add("egg");
                     completed.add("unlock");
                     completed.add("lock");
+                    completed.add("setlevel");
                 }
 
                 else if (args.length == 2) {
@@ -79,6 +80,10 @@ public class MCPetsCommandTabCompleter implements TabCompleter {
                             break;
                         case "open": case "inventory", "revoke", "unlock", "lock":
                             completed.addAll(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
+                            break;
+                        case "setlevel":
+                            completed.addAll(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
+                            completed.addAll(Pet.getObjectPets().stream().map(Pet::getId).toList());
                             break;
                         case "item":
                             completed.addAll(ItemsListConfig.getInstance().listKeys());
@@ -109,6 +114,10 @@ public class MCPetsCommandTabCompleter implements TabCompleter {
                         case "signalstick", "clearstats", "unlock", "lock":
                             completed.addAll(Pet.getObjectPets().stream().map(Pet::getId).toList());
                             break;
+                        case "setlevel":
+                            completed.addAll(Pet.getObjectPets().stream().map(Pet::getId).toList());
+                            completed.addAll(List.of("1", "10", "20", "50", "100"));
+                            break;
                         case "inventory":
                             completed.addAll(Pet.getObjectPets().stream()
                                     .filter(pet -> pet.getInventorySize() > 0)
@@ -127,6 +136,8 @@ public class MCPetsCommandTabCompleter implements TabCompleter {
                     if (args[0].equalsIgnoreCase("spawn")) {
                         completed.add("true");
                         completed.add("false");
+                    } else if (args[0].equalsIgnoreCase("setlevel")) {
+                        completed.addAll(List.of("1", "10", "20", "50", "100"));
                     }
                 }
 

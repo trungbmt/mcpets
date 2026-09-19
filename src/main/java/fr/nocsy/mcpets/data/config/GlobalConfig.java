@@ -167,6 +167,8 @@ public class GlobalConfig extends AbstractConfig {
     private boolean petLootParticle = true;
     @Getter
     private boolean petLootFallbackPetInventory = true;
+    @Getter
+    private double petLootSpeedMultiplier = 2.0;
 
     public static GlobalConfig getInstance() {
         if (instance == null)
@@ -300,6 +302,8 @@ public class GlobalConfig extends AbstractConfig {
             getConfig().set("PetLoot.Particle", true);
         if (getConfig().get("PetLoot.FallbackPetInventory") == null)
             getConfig().set("PetLoot.FallbackPetInventory", true);
+        if (getConfig().get("PetLoot.SpeedMultiplier") == null)
+            getConfig().set("PetLoot.SpeedMultiplier", 2.0);
 
         save();
         reload();
@@ -416,6 +420,7 @@ public class GlobalConfig extends AbstractConfig {
         petLootPickupSound = getConfig().getBoolean("PetLoot.PickupSound", true);
         petLootParticle = getConfig().getBoolean("PetLoot.Particle", true);
         petLootFallbackPetInventory = getConfig().getBoolean("PetLoot.FallbackPetInventory", true);
+        petLootSpeedMultiplier = getConfig().getDouble("PetLoot.SpeedMultiplier", 2.0);
     }
 
     public boolean hasBlackListedWorld(String worldName) {

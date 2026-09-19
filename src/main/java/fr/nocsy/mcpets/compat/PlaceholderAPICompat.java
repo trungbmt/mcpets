@@ -25,7 +25,8 @@ public class PlaceholderAPICompat extends PlaceholderExpansion {
         PetStats stats = pet.getPetStats();
 
         return switch(identifier.toUpperCase()){
-            case "PET_NAME" -> pet.getCurrentName();
+            case "PET_NAME" -> pet.getCurrentName() != null ? pet.getCurrentName() : pet.getId();
+            case "PET_FORMATTED_NAME", "PET_DISPLAY_NAME" -> pet.getFormattedName(pet.getCurrentName());
             case "PET_ID" -> pet.getId();
             case "PET_DISTANCE" -> String.valueOf(pet.getDistance());
             case "PET_HEALTH" -> String.valueOf(Math.round(stats != null

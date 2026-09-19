@@ -209,11 +209,28 @@ public class PetConfig extends AbstractConfig {
         pet.setEggMmoItemType(getConfig().getString("EggItem.MMOItemType", "PET_EGG"));
         pet.setEggMmoItemId(getConfig().getString("EggItem.MMOItemId", null));
 
+        if (getConfig().contains("LootItems.Allowed")) {
+            pet.setLootAllowed(getConfig().getBoolean("LootItems.Allowed"));
+        } else if (getConfig().contains("LootItems.Enabled") || getConfig().contains("LootItems.Radius") || getConfig().contains("LootItems.SpeedMultiplier") || getConfig().contains("LootItems")) {
+            pet.setLootAllowed(true);
+        } else {
+            pet.setLootAllowed(false);
+        }
+
         if (getConfig().contains("LootItems.Enabled")) {
             pet.setLootEnabled(getConfig().getBoolean("LootItems.Enabled"));
+        } else {
+            pet.setLootEnabled(false);
         }
+
         if (getConfig().contains("LootItems.Radius")) {
             pet.setLootRadius(getConfig().getDouble("LootItems.Radius"));
+        }
+
+        if (getConfig().contains("LootItems.SpeedMultiplier")) {
+            pet.setLootSpeedMultiplier(getConfig().getDouble("LootItems.SpeedMultiplier"));
+        } else {
+            pet.setLootSpeedMultiplier(GlobalConfig.getInstance().getPetLootSpeedMultiplier());
         }
 
         final ItemStack icon = legacyItemRead(pet.getIcon(), true, pet.toString(), "§cIcon (not set)", "Icon");

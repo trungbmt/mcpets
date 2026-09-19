@@ -23,15 +23,34 @@ public class ModelEngineModeler implements AbstractModeler {
 
     private ModelEngineListeners listeners;
 
+    private MountManager getMountManager(ModeledEntity model) {
+        if (model == null)
+            return null;
+        if (model.getMountData() != null) {
+            MountManager mountManager = model.getMountData().getMainMountManager();
+            if (mountManager != null)
+                return mountManager;
+        }
+        for (ActiveModel activeModel : model.getModels().values()) {
+            if (activeModel.getMountManager().isPresent()) {
+                return activeModel.getMountManager().get();
+            }
+        }
+        return null;
+    }
+
     @Override
     public boolean mountDriver(UUID petUUID, Entity rider, String mountType) {
         ModeledEntity model = ModelEngineAPI.getModeledEntity(petUUID);
         if (model == null)
             return false;
 
-        MountManager mountManager = model.getMountData().getMainMountManager();
+        MountManager mountManager = getMountManager(model);
         if (mountManager == null)
             return false;
+
+        mountManager.setCanDrive(true);
+        mountManager.setCanRide(true);
 
         MountControllerType controllerType = (MountControllerType) ModelEngineAPI.getMountControllerTypeRegistry().get(mountType);
 
@@ -40,10 +59,9 @@ public class ModelEngineModeler implements AbstractModeler {
         if (mountManager.getDriver() != null)
             mountManager.dismountDriver();
 
-        mountManager.mountDriver(rider, controllerType, mountController -> {
+        return mountManager.mountDriver(rider, controllerType, mountController -> {
             mountController.setCanDamageMount(false);
         });
-        return true;
     }
 
     @Override
@@ -52,7 +70,7 @@ public class ModelEngineModeler implements AbstractModeler {
         if (model == null)
             return false;
 
-        MountManager mountManager = model.getMountData().getMainMountManager();
+        MountManager mountManager = getMountManager(model);
         if (mountManager == null)
             return false;
 
@@ -66,7 +84,7 @@ public class ModelEngineModeler implements AbstractModeler {
         if (model == null)
             return;
 
-        MountManager mountManager = model.getMountData().getMainMountManager();
+        MountManager mountManager = getMountManager(model);
         if (mountManager == null)
             return;
 
@@ -79,10 +97,7 @@ public class ModelEngineModeler implements AbstractModeler {
         if (model == null)
             return;
 
-        if (model.getMountData() == null)
-            return;
-
-        MountManager mountManager = model.getMountData().getMainMountManager();
+        MountManager mountManager = getMountManager(model);
         if (mountManager != null) {
             mountManager.dismountAll();
         }
@@ -130,10 +145,10 @@ public class ModelEngineModeler implements AbstractModeler {
     @Override
     public void handleVanillaDismount(UUID petUUID, Entity rider) {
         ModeledEntity model = ModelEngineAPI.getModeledEntity(petUUID);
-        if (model == null || model.getMountData() == null)
+        if (model == null)
             return;
 
-        MountManager mountManager = model.getMountData().getMainMountManager();
+        MountManager mountManager = getMountManager(model);
         if (mountManager == null)
             return;
 
@@ -156,10 +171,10 @@ public class ModelEngineModeler implements AbstractModeler {
 
         UUID uuid = pet.getActiveMob().getUniqueId();
         ModeledEntity model = ModelEngineAPI.getModeledEntity(uuid);
-        if (model == null || model.getMountData() == null)
+        if (model == null)
             return false;
 
-        MountManager mountManager = model.getMountData().getMainMountManager();
+        MountManager mountManager = getMountManager(model);
         if (mountManager == null || !mountManager.hasRiders())
             return false;
 

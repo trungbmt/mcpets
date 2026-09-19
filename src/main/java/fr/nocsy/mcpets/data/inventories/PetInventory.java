@@ -190,10 +190,14 @@ public class PetInventory {
         new BukkitRunnable() {
             @Override
             public void run() {
-                if (!GlobalConfig.getInstance().isDatabaseSupport())
+                if (!GlobalConfig.getInstance().isDatabaseSupport()) {
                     PlayerDataNoDatabase.get(p.getUniqueId()).save();
-                else
-                    PlayerData.saveDB();
+                } else {
+                    PlayerData pd = PlayerData.get(p.getUniqueId());
+                    if (pd != null) {
+                        pd.save();
+                    }
+                }
             }
         }.runTaskAsynchronously(MCPets.getInstance());
     }

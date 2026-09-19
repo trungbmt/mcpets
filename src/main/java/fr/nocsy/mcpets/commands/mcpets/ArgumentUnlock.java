@@ -11,6 +11,9 @@ import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+import org.bukkit.OfflinePlayer;
+import java.util.UUID;
+
 public class ArgumentUnlock extends AArgument {
 
     public ArgumentUnlock(CommandSender sender, String[] args) {
@@ -27,30 +30,46 @@ public class ArgumentUnlock extends AArgument {
         String playerName = args[1];
         String petId = args[2];
 
-        Player target = Bukkit.getPlayer(playerName);
-        if (target == null) {
-            Language.PLAYER_NOT_CONNECTED.sendMessageFormatted(sender, new FormatArg("%player%", playerName));
-            return;
-        }
-
         Pet pet = Pet.getFromId(petId);
         if (pet == null) {
             Language.PET_DOESNT_EXIST.sendMessage(sender);
             return;
         }
 
-        PlayerData pd = PlayerData.get(target.getUniqueId());
+        Player target = Bukkit.getPlayer(playerName);
+        UUID targetUUID = null;
+        String displayName = playerName;
+
+        if (target != null) {
+            targetUUID = target.getUniqueId();
+            displayName = target.getName();
+        } else {
+            OfflinePlayer offlineTarget = Bukkit.getOfflinePlayer(playerName);
+            if (offlineTarget != null && (offlineTarget.hasPlayedBefore() || offlineTarget.isOnline())) {
+                targetUUID = offlineTarget.getUniqueId();
+                if (offlineTarget.getName() != null) displayName = offlineTarget.getName();
+            }
+        }
+
+        if (targetUUID == null) {
+            Language.PLAYER_NOT_CONNECTED.sendMessageFormatted(sender, new FormatArg("%player%", playerName));
+            return;
+        }
+
+        PlayerData pd = PlayerData.get(targetUUID);
         if (pd != null) {
             pd.unlockPet(pet.getId());
             pd.save();
         }
-        Utils.givePermission(target.getUniqueId(), pet.getPermission());
+        Utils.givePermission(targetUUID, pet.getPermission());
 
         String petName = pet.getIcon() != null && pet.getIcon().hasItemMeta() && pet.getIcon().getItemMeta().hasDisplayName()
                 ? pet.getIcon().getItemMeta().getDisplayName()
                 : pet.getId();
 
-        sender.sendMessage(Utils.toComponentWithPrefix("§aĐã mở khóa thú cưng " + petName + " §acho §e" + target.getName()));
-        target.sendMessage(Utils.toComponentWithPrefix("§aBạn đã được mở khóa thú cưng " + petName + "§a!"));
+        sender.sendMessage(Utils.toComponentWithPrefix("§aĐã mở khóa thú cưng " + petName + " §acho §e" + displayName));
+        if (target != null && target.isOnline()) {
+            target.sendMessage(Utils.toComponentWithPrefix("§aBạn đã được mở khóa thú cưng " + petName + "§a!"));
+        }
     }
 }

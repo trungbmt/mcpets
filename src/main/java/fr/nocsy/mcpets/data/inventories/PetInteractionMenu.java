@@ -34,8 +34,13 @@ public class PetInteractionMenu {
 
         if (GlobalConfig.getInstance().isActivateBackMenuIcon())
             inventory.setItem(0, Items.PETMENU.getItem());
-        if (GlobalConfig.getInstance().isPetLootEnabled())
-            inventory.setItem(1, buildAutoLootItem(pet));
+        if (GlobalConfig.getInstance().isPetLootEnabled()) {
+            if (pet.isLootAllowed()) {
+                inventory.setItem(1, buildAutoLootItem(pet));
+            } else {
+                inventory.setItem(1, buildLootNotAllowedItem());
+            }
+        }
         if (pet.hasSkins())
             inventory.setItem(2, Items.SKINS.getItem());
         if (GlobalConfig.getInstance().isNameable())
@@ -53,18 +58,22 @@ public class PetInteractionMenu {
     }
 
     public static final String AUTOLOOT_TAG = "mcpets_autoloot_toggle";
+    public static final String AUTOLOOT_DISABLED_TAG = "mcpets_autoloot_disabled";
 
     private ItemStack buildAutoLootItem(Pet pet) {
         boolean enabled = pet.isLootEnabled();
         ItemStack item = new ItemStack(enabled ? org.bukkit.Material.HOPPER : org.bukkit.Material.MINECART);
         org.bukkit.inventory.meta.ItemMeta meta = item.getItemMeta();
         if (meta != null) {
+            double speed = pet.getLootSpeedMultiplier() > 0 ? pet.getLootSpeedMultiplier() : 2.0;
             if (enabled) {
                 meta.displayName(fr.nocsy.mcpets.utils.Utils.toComponent("§6§lNhặt Đồ Tự Động §a[BẬT]"));
                 meta.lore(fr.nocsy.mcpets.utils.Utils.toComponents(
                     "§7Trạng thái: §a✔ Đang kích hoạt\n" +
                     "§7Linh thú sẽ tự động chạy lại nhặt\n" +
                     "§7vật phẩm rơi xung quanh cho bạn.\n" +
+                    "\n" +
+                    "§e▶ Tốc độ nhặt: §a" + speed + "x\n" +
                     "\n" +
                     "§e▶ Nhấp chuột để §cTẮT §etính năng này!"
                 ));
@@ -74,10 +83,27 @@ public class PetInteractionMenu {
                     "§7Trạng thái: §c✖ Đang tắt\n" +
                     "§7Linh thú sẽ không nhặt đồ rơi trên sàn.\n" +
                     "\n" +
+                    "§e▶ Tốc độ nhặt: §a" + speed + "x\n" +
+                    "\n" +
                     "§e▶ Nhấp chuột để §aBẬT §etính năng này!"
                 ));
             }
             fr.nocsy.mcpets.utils.PDCTag.set(meta, AUTOLOOT_TAG);
+            item.setItemMeta(meta);
+        }
+        return item;
+    }
+
+    private ItemStack buildLootNotAllowedItem() {
+        ItemStack item = new ItemStack(org.bukkit.Material.MINECART);
+        org.bukkit.inventory.meta.ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.displayName(fr.nocsy.mcpets.utils.Utils.toComponent("§cNhặt Đồ Tự Động §7(Không hỗ trợ)"));
+            meta.lore(fr.nocsy.mcpets.utils.Utils.toComponents(
+                "§7Linh thú này §ckhông hỗ trợ §7tính năng tự động nhặt đồ.\n" +
+                "§7Chỉ một số loài linh thú đặc biệt mới có khả năng này!"
+            ));
+            fr.nocsy.mcpets.utils.PDCTag.set(meta, AUTOLOOT_DISABLED_TAG);
             item.setItemMeta(meta);
         }
         return item;

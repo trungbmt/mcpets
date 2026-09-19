@@ -28,7 +28,7 @@ public class ArgumentClearStats extends AArgument {
             // Either it's a player clear
             String playerName = args[1];
             OfflinePlayer player = Bukkit.getOfflinePlayer(playerName);
-            if (player != null || !player.hasPlayedBefore()) {
+            if (player != null && (player.hasPlayedBefore() || player.isOnline())) {
                 PlayerData pd = PlayerData.get(player.getUniqueId());
 
                 PetStats.remove(player.getUniqueId());
@@ -58,7 +58,7 @@ public class ArgumentClearStats extends AArgument {
                 String playerName = args[1];
                 OfflinePlayer player = Bukkit.getOfflinePlayer(playerName);
 
-                if (player != null || !player.hasPlayedBefore()) {
+                if (player != null && (player.hasPlayedBefore() || player.isOnline())) {
                     PlayerData pd = PlayerData.get(player.getUniqueId()); // Start by loading the player data
                     PetStats.remove(petId, player.getUniqueId());
                     Language.STATS_CLEARED_FOR_PET_FOR_PLAYER.sendMessageFormatted(sender, new FormatArg("%petId%", petId),

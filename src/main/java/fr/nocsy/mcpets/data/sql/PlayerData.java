@@ -49,6 +49,7 @@ public class PlayerData {
     }
 
     public static PlayerData get(UUID owner) {
+        if (owner == null) return null;
 
         if (registeredData.containsKey(owner)) {
             return registeredData.get(owner);
@@ -67,7 +68,24 @@ public class PlayerData {
                 return data;
             }
 
+            // Database support is enabled:
+            // 1. Try loading from database
+            if (Databases.loadData(owner) && registeredData.containsKey(owner)) {
+                return registeredData.get(owner);
+            }
+
+            // 2. Fallback: check if YAML file exists to migrate
             PlayerData data = new PlayerData(owner);
+            java.io.File yamlFile = new java.io.File(new java.io.File(fr.nocsy.mcpets.MCPets.getInstance().getDataFolder(), "PlayerData"), owner.toString() + ".yml");
+            if (yamlFile.exists()) {
+                PlayerDataNoDatabase pdn = PlayerDataNoDatabase.get(owner);
+                if (pdn != null) {
+                    data.setMapOfRegisteredNames(pdn.mapOfRegisteredNames);
+                    data.setMapOfRegisteredInventories(pdn.mapOfRegisteredInventories);
+                    data.setLastActivePet(pdn.getLastActivePet());
+                    data.setUnlockedPets(pdn.getUnlockedPets());
+                }
+            }
             registeredData.put(owner, data);
             return data;
         }
@@ -177,7 +195,25 @@ public class PlayerData {
         if (!GlobalConfig.getInstance().isDatabaseSupport()) {
             return PlayerDataNoDatabase.get(uuid).isPetUnlocked(cleanId);
         }
-        return unlockedPets.contains(cleanId);
+        if (unlockedPets.contains(cleanId)) {
+            return true;
+        }
+        // Self-healing: check PetStats
+        for (fr.nocsy.mcpets.data.livingpets.PetStats stats : fr.nocsy.mcpets.data.livingpets.PetStats.getPetStats(uuid)) {
+            if (stats != null && stats.getPet() != null && cleanId.equalsIgnoreCase(stats.getPet().getId())) {
+                unlockedPets.add(cleanId);
+                save();
+                return true;
+            }
+        }
+        // Self-healing: check permissions
+        fr.nocsy.mcpets.data.Pet pet = fr.nocsy.mcpets.data.Pet.getFromId(cleanId);
+        if (pet != null && fr.nocsy.mcpets.utils.Utils.hasPermission(uuid, pet.getPermission())) {
+            unlockedPets.add(cleanId);
+            save();
+            return true;
+        }
+        return false;
     }
 
     public void unlockPet(String petId) {
@@ -194,6 +230,20 @@ public class PlayerData {
         if (petId == null) return;
         String cleanId = petId.toLowerCase().trim();
         unlockedPets.remove(cleanId);
+        fr.nocsy.mcpets.data.livingpets.PetStats.remove(cleanId, uuid);
+        mapOfRegisteredNames.remove(cleanId);
+        mapOfRegisteredInventories.remove(cleanId);
+        if (lastActivePet != null && cleanId.equalsIgnoreCase(decodeActivePetId(lastActivePet))) {
+            lastActivePet = "";
+        }
+        java.util.HashMap<String, fr.nocsy.mcpets.data.inventories.PetInventory> invMap = fr.nocsy.mcpets.data.inventories.PetInventory.getPetInventories().get(uuid);
+        if (invMap != null) {
+            invMap.remove(cleanId);
+        }
+        java.util.Map<String, fr.nocsy.mcpets.data.livingpets.PetEquipment> equipMap = fr.nocsy.mcpets.data.livingpets.PetEquipment.getPetEquipmentMap().get(uuid);
+        if (equipMap != null) {
+            equipMap.remove(cleanId);
+        }
         if (!GlobalConfig.getInstance().isDatabaseSupport()) {
             PlayerDataNoDatabase.get(uuid).lockPet(cleanId);
         }

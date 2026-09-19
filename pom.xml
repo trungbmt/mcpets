@@ -209,5 +209,12 @@
             <scope>system</scope>
             <systemPath>/home/dogeland/dogeheim/plugins/MMOCore-1.13.1-20260531.191529-59.jar</systemPath>
         </dependency>
+        <dependency>
+            <groupId>dev.dogeheim</groupId>
+            <artifactId>Dogeheim_Core</artifactId>
+            <version>1.0.0</version>
+            <scope>system</scope>
+            <systemPath>/home/dogeland/dogeheim/plugins/Dogeheim_Core.jar</systemPath>
+        </dependency>
     </dependencies>
 </project>

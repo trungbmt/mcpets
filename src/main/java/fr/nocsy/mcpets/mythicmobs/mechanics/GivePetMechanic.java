@@ -41,6 +41,11 @@ public class GivePetMechanic extends SkillMechanic implements ITargetedEntitySki
                 return SkillResult.CONDITION_FAILED;
             }
 
+            fr.nocsy.mcpets.data.sql.PlayerData pd = fr.nocsy.mcpets.data.sql.PlayerData.get(player.getUniqueId());
+            if (pd != null) {
+                pd.unlockPet(pet.getId());
+                pd.save();
+            }
             Utils.givePermission(player.getUniqueId(), pet.getPermission());
         }
 

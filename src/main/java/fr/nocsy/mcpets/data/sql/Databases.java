@@ -178,6 +178,7 @@ public class Databases {
                 UUID uuid = UUID.fromString(uuidStr);
                 populatePlayerData(playerData, uuid);
             }
+            playerData.close();
         } catch (SQLException e1) {
             MCPets.getInstance().getLogger().log(Level.SEVERE, "Failed to load player data from database", e1);
             return false;
@@ -186,32 +187,50 @@ public class Databases {
         return true;
     }
 
+    private static final java.util.Set<UUID> loadingPlayers = ConcurrentHashMap.newKeySet();
+
     private static Object getLockForPlayer(UUID playerUUID) {
         return playerLocks.computeIfAbsent(playerUUID, k -> new Object());
     }
 
+    public static boolean isLoading(UUID uuid) {
+        return uuid != null && loadingPlayers.contains(uuid);
+    }
+
     public static boolean loadData(UUID playerUUID) {
-        if (!GlobalConfig.getInstance().isDatabaseSupport() || getMySQL() == null)
+        if (!GlobalConfig.getInstance().isDatabaseSupport() || getMySQL() == null || playerUUID == null)
             return false;
 
-        ResultSet playerData = getMySQL().preparedQuery("SELECT * FROM " + table + " WHERE uuid=?", playerUUID.toString());
-        if (playerData == null)
-            return true;
-
-        try {
-            while (playerData.next()) {
-                populatePlayerData(playerData, playerUUID);
-            }
-        } catch (SQLException e1) {
-            MCPets.getInstance().getLogger().log(Level.SEVERE, "Failed to load player data for " + playerUUID, e1);
+        if (!loadingPlayers.add(playerUUID)) {
             return false;
         }
-        return true;
+
+        try {
+            ResultSet playerData = getMySQL().preparedQuery("SELECT * FROM " + table + " WHERE uuid=?", playerUUID.toString());
+            if (playerData == null)
+                return false;
+
+            boolean found = false;
+            try {
+                while (playerData.next()) {
+                    populatePlayerData(playerData, playerUUID);
+                    found = true;
+                }
+                playerData.close();
+            } catch (SQLException e1) {
+                MCPets.getInstance().getLogger().log(Level.SEVERE, "Failed to load player data for " + playerUUID, e1);
+                return false;
+            }
+            return found;
+        } finally {
+            loadingPlayers.remove(playerUUID);
+        }
     }
 
     private static void populatePlayerData(ResultSet playerData, UUID uuid) throws SQLException {
         synchronized (getLockForPlayer(uuid)) {
             PlayerData pd = PlayerData.getEmpty(uuid);
+            PlayerData.getRegisteredData().put(uuid, pd);
 
             PetStats.remove(uuid);
             String dataStr = playerData.getString("data");
@@ -241,13 +260,27 @@ public class Databases {
 
             try {
                 String unlocked = playerData.getString("unlockedPets");
+                java.util.Set<String> set = ConcurrentHashMap.newKeySet();
                 if (unlocked != null && !unlocked.isEmpty()) {
-                    java.util.Set<String> set = ConcurrentHashMap.newKeySet();
                     for (String pId : unlocked.split(";;;")) {
-                        if (!pId.trim().isEmpty()) set.add(pId.trim());
+                        if (!pId.trim().isEmpty()) set.add(pId.trim().toLowerCase());
                     }
-                    pd.setUnlockedPets(set);
                 }
+                // Self-healing: ensure any pet that has PetStats is in unlockedPets
+                for (PetStats stats : PetStats.getPetStats(uuid)) {
+                    if (stats != null && stats.getPet() != null && stats.getPet().getId() != null) {
+                        set.add(stats.getPet().getId().toLowerCase().trim());
+                    }
+                }
+                // Also merge YAML UnlockedPets if YAML file exists
+                File yamlFile = new File(new File(MCPets.getInstance().getDataFolder(), "PlayerData"), uuid.toString() + ".yml");
+                if (yamlFile.exists()) {
+                    PlayerDataNoDatabase pdn = PlayerDataNoDatabase.get(uuid);
+                    if (pdn != null && pdn.getUnlockedPets() != null) {
+                        set.addAll(pdn.getUnlockedPets());
+                    }
+                }
+                pd.setUnlockedPets(set);
             } catch (SQLException ignored) {}
 
             try {
@@ -269,26 +302,39 @@ public class Databases {
         if (!GlobalConfig.getInstance().isDatabaseSupport() || getMySQL() == null)
             return;
 
-        if (getMySQL().isSQLite()) {
-            getMySQL().query("DELETE FROM " + table);
-        } else {
-            getMySQL().query("TRUNCATE TABLE " + table);
+        java.util.Set<UUID> uuidsToSave = new java.util.HashSet<>(PlayerData.getRegisteredData().keySet());
+        for (org.bukkit.entity.Player p : org.bukkit.Bukkit.getOnlinePlayers()) {
+            uuidsToSave.add(p.getUniqueId());
+        }
+        for (PetStats stats : PetStats.getPetStatsList()) {
+            if (stats != null && stats.getPet() != null && stats.getPet().getOwner() != null) {
+                uuidsToSave.add(stats.getPet().getOwner());
+            }
+        }
+        for (UUID owner : fr.nocsy.mcpets.data.Pet.getActivePets().keySet()) {
+            if (owner != null) {
+                uuidsToSave.add(owner);
+            }
         }
 
-        for (UUID uuid : PlayerData.getRegisteredData().keySet()) {
+        for (UUID uuid : uuidsToSave) {
             savePlayerData(uuid);
         }
     }
 
     public static void savePlayerData(UUID playerUUID) {
-        if (!GlobalConfig.getInstance().isDatabaseSupport() || getMySQL() == null)
-            return;
-        if (!PlayerData.isRegistered(playerUUID))
+        if (!GlobalConfig.getInstance().isDatabaseSupport() || getMySQL() == null || playerUUID == null)
             return;
 
         synchronized (getLockForPlayer(playerUUID)) {
-            PlayerData pd = PlayerData.getRegisteredData().get(playerUUID);
+            PlayerData pd = PlayerData.get(playerUUID);
             if (pd == null) return;
+
+            for (PetStats stats : PetStats.getPetStats(playerUUID)) {
+                if (stats != null && stats.getPet() != null && stats.getPet().getId() != null) {
+                    pd.getUnlockedPets().add(stats.getPet().getId().toLowerCase().trim());
+                }
+            }
 
             String names = buildStringSerialized(pd.getMapOfRegisteredNames());
             String inventories = buildStringSerialized(pd.getMapOfRegisteredInventories());

@@ -160,6 +160,10 @@ public class PetInteractionMenuListener implements Listener {
                 } else if (localizedName.equals(PetInteractionMenu.AUTOLOOT_TAG)) {
                     toggleLoot(p, pet);
                     return;
+                } else if (localizedName.equals(PetInteractionMenu.AUTOLOOT_DISABLED_TAG)) {
+                    p.playSound(p.getLocation(), org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
+                    p.sendMessage(GlobalConfig.getInstance().getPrefix() + "§cLinh thú này không hỗ trợ tính năng tự động nhặt đồ!");
+                    return;
                 } else if (localizedName.equals(Items.RENAME.getLocalizedName())) {
                     changeName(p);
                 } else if (localizedName.equals(Items.INVENTORY.getLocalizedName())) {
@@ -179,6 +183,11 @@ public class PetInteractionMenuListener implements Listener {
 
     public static void toggleLoot(final Player p, final Pet pet) {
         if (pet == null) return;
+        if (!pet.isLootAllowed()) {
+            p.playSound(p.getLocation(), org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
+            p.sendMessage(GlobalConfig.getInstance().getPrefix() + "§cLinh thú này không hỗ trợ tính năng tự động nhặt đồ!");
+            return;
+        }
         boolean newState = !pet.isLootEnabled();
         pet.setLootEnabled(newState);
         if (!newState) {

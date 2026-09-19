@@ -63,6 +63,7 @@ public class MCPetsCommand implements CCommand {
                     new ArgumentEgg(sender, args),
                     new ArgumentUnlock(sender, args),
                     new ArgumentLock(sender, args),
+                    new ArgumentSetLevel(sender, args),
             };
 
             for(AArgument argument : outcomes) {

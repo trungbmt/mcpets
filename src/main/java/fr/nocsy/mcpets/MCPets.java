@@ -84,15 +84,19 @@ public class MCPets extends JavaPlugin {
         PetConfig.loadPets(AbstractConfig.getPath() + "Pets/", true);
         CategoryConfig.load(AbstractConfig.getPath() + "Categories/", true);
 
-        // Run DB initialization asynchronously to avoid freezing the main thread.
-        // Tasks that depend on isDatabaseSupport() being correctly set (autosave scheduler,
-        // Velocity init) must run AFTER this completes — see scheduleDbDependentTasks().
-        Bukkit.getScheduler().runTaskAsynchronously(instance, () -> {
+        if (GlobalConfig.getInstance().getDatabaseType() == GlobalConfig.DatabaseType.SQLITE
+                || GlobalConfig.getInstance().getDatabaseType() == GlobalConfig.DatabaseType.YAML) {
             Databases.init();
             PlayerData.initAll();
-            // Hop back to main thread for tasks that must schedule on the main scheduler
-            Bukkit.getScheduler().runTask(instance, MCPets::scheduleDbDependentTasks);
-        });
+            scheduleDbDependentTasks();
+        } else {
+            // Run MySQL DB initialization asynchronously to avoid freezing the main thread.
+            Bukkit.getScheduler().runTaskAsynchronously(instance, () -> {
+                Databases.init();
+                PlayerData.initAll();
+                Bukkit.getScheduler().runTask(instance, MCPets::scheduleDbDependentTasks);
+            });
+        }
 
         for (final EditorItems item : EditorItems.values()) {
             item.refreshData();

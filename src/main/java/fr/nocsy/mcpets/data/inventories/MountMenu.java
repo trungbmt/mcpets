@@ -67,12 +67,14 @@ public class MountMenu {
             inventory.setItem(slot++, mount.buildItem(mount.getIcon(), true));
         }
         
+        int maxPages = MenuPaginationHelper.calculateMaxPages(availableMounts.size());
+
         if (config.needsPreviousButton()) {
-            inventory.setItem(0, Items.previousPage(page, p, 1));
+            inventory.setItem(0, Items.previousPage(page, p, maxPages));
         }
         
         if (config.needsNextButton()) {
-            inventory.setItem(config.invSize() - 1, Items.nextPage(page, p, 1));
+            inventory.setItem(config.invSize() - 1, Items.nextPage(page, p, maxPages));
         }
     }
 

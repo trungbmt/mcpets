@@ -38,7 +38,7 @@ public class PetLootManager {
      * Returns false if normal follow AI should proceed.
      */
     public static boolean processLooting(Pet pet, Player owner, Location petLoc, Location ownerLoc, double ownerDistance) {
-        if (!GlobalConfig.getInstance().isPetLootEnabled() || !pet.isLootEnabled()) {
+        if (!GlobalConfig.getInstance().isPetLootEnabled() || !pet.isLootAllowed() || !pet.isLootEnabled()) {
             return false;
         }
 
@@ -68,6 +68,8 @@ public class PetLootManager {
             long now = System.currentTimeMillis();
             failedItemsCooldown.entrySet().removeIf(e -> e.getValue() < now);
         }
+
+        double lootSpeed = pet.getLootSpeedMultiplier() > 0 ? pet.getLootSpeedMultiplier() : GlobalConfig.getInstance().getPetLootSpeedMultiplier();
 
         // 1. If currently tracking a target item
         UUID targetUUID = pet.getTargetLootItemUUID();
@@ -106,9 +108,9 @@ public class PetLootManager {
                 return false;
             }
 
-            // Move pet towards item
+            // Move pet towards item with loot speed multiplier
             AbstractLocation aloc = new AbstractLocation(pet.getActiveMob().getEntity().getWorld(), itemLoc.getX(), itemLoc.getY(), itemLoc.getZ());
-            PathFindingUtils.moveTo(pet.getActiveMob().getEntity(), aloc);
+            PathFindingUtils.moveTo(pet.getActiveMob().getEntity(), aloc, lootSpeed);
             return true;
         }
 
@@ -164,7 +166,7 @@ public class PetLootManager {
         pet.setTargetLootTicks(0);
 
         AbstractLocation aloc = new AbstractLocation(pet.getActiveMob().getEntity().getWorld(), itemLoc.getX(), itemLoc.getY(), itemLoc.getZ());
-        PathFindingUtils.moveTo(pet.getActiveMob().getEntity(), aloc);
+        PathFindingUtils.moveTo(pet.getActiveMob().getEntity(), aloc, lootSpeed);
         return true;
     }
 
@@ -235,12 +237,25 @@ public class PetLootManager {
         ItemStack toAdd = itemStack.clone();
         Location itemLoc = item.getLocation().clone();
 
-        // 1. Try adding directly to Player Inventory
+        // 1. Check if item is a Dogeheim Money Drop (Gold item dropped from monsters)
+        if (handleMoneyDropPickup(owner, item)) {
+            try {
+                owner.playPickupItemAnimation(item, originalAmount);
+            } catch (Throwable ignored) {}
+            playPickupEffects(pet, owner, itemLoc);
+            MCPets.getLog().info("[PetLoot] " + owner.getName() + " picked up money drop via pet " + pet.getId());
+            return true;
+        }
+
+        // 2. Clean up ItemVFX if present
+        cleanupItemVFX(item);
+
+        // 3. Try adding directly to Player Inventory
         HashMap<Integer, ItemStack> leftover = owner.getInventory().addItem(toAdd);
         owner.updateInventory(); // Force client-side sync!
 
         boolean routedToPet = false;
-        // 2. If leftover and Pet Inventory is enabled
+        // 4. If leftover and Pet Inventory is enabled
         if (!leftover.isEmpty() && GlobalConfig.getInstance().isPetLootFallbackPetInventory()) {
             try {
                 PetInventory petInv = PetInventory.get(pet);
@@ -283,6 +298,34 @@ public class PetLootManager {
         } else {
             return false;
         }
+    }
+
+    public static boolean handleMoneyDropPickup(Player owner, Item item) {
+        if (item == null) return false;
+        try {
+            if (Bukkit.getPluginManager().isPluginEnabled("Dogeheim_Core")) {
+                dev.dogeheim.core.DogeheimCorePlugin core = dev.dogeheim.core.DogeheimCorePlugin.getInstance();
+                if (core != null && core.getMoneyDropManager() != null) {
+                    if (core.getMoneyDropManager().isMoneyDrop(item)) {
+                        core.getMoneyDropManager().handlePickup(owner, item);
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    public static void cleanupItemVFX(Item item) {
+        if (item == null) return;
+        try {
+            if (Bukkit.getPluginManager().isPluginEnabled("Dogeheim_Core")) {
+                dev.dogeheim.core.DogeheimCorePlugin core = dev.dogeheim.core.DogeheimCorePlugin.getInstance();
+                if (core != null && core.getItemVFXManager() != null) {
+                    core.getItemVFXManager().onItemPickup(new org.bukkit.event.entity.EntityPickupItemEvent(null, item, 0));
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 
     public static Component getItemDisplayNameComponent(ItemStack stack) {

@@ -22,6 +22,7 @@ public class ArgumentReload extends AArgument {
 
     @Override
     public void commandEffect() {
+        fr.nocsy.mcpets.data.livingpets.PetStats.saveAll();
         PlayerData.saveDB();
         MCPets.loadConfigs();
         Language.RELOAD_SUCCESS.sendMessage(sender);

@@ -37,6 +37,7 @@ import fr.nocsy.mcpets.PPermission;
 import fr.nocsy.mcpets.utils.PDCTag;
 import fr.nocsy.mcpets.data.sql.Databases;
 import fr.nocsy.mcpets.data.sql.PlayerData;
+import fr.nocsy.mcpets.data.sql.PlayerDataNoDatabase;
 import fr.nocsy.mcpets.utils.debug.Debugger;
 import fr.nocsy.mcpets.events.PetSpawnEvent;
 import fr.nocsy.mcpets.data.config.Language;
@@ -299,11 +300,19 @@ public class Pet implements Cloneable {
     // Pet Loot variables
     @Getter
     @Setter
-    private boolean lootEnabled = true;
+    private boolean lootAllowed = false;
+
+    @Getter
+    @Setter
+    private boolean lootEnabled = false;
 
     @Getter
     @Setter
     private double lootRadius = -1; // -1 means use global default
+
+    @Getter
+    @Setter
+    private double lootSpeedMultiplier = 2.0; // Default x2.0 speed for looting
 
     @Getter
     @Setter
@@ -850,15 +859,20 @@ public class Pet implements Cloneable {
         return new PetPhase("default", 1, "Phase 1", 1, maxLevel, 0, 40, 100, 0.2, 0.5, 1.0, 1.5, 1.0, 1.5, 1.0, 2.0, 15, 0, 0, null, null, null, 1.0);
     }
 
-    /**
-     * Set up the pet stats if possible
-     */
     public void setPetStats() {
         if (!hasLivingPhases())
             return;
 
         if (owner != null) {
             PetStats existing = PetStats.get(id, owner);
+            if (existing == null && GlobalConfig.getInstance().isDatabaseSupport()) {
+                Databases.loadData(owner);
+                existing = PetStats.get(id, owner);
+            }
+            if (existing == null && !GlobalConfig.getInstance().isDatabaseSupport()) {
+                PlayerDataNoDatabase.get(owner).reload();
+                existing = PetStats.get(id, owner);
+            }
             if (existing != null) {
                 this.petStats = existing;
                 existing.setPet(this);
@@ -1591,14 +1605,32 @@ public class Pet implements Cloneable {
     public boolean isUnlockedBy(final UUID uuid) {
         if (uuid == null) return false;
         PlayerData data = PlayerData.get(uuid);
-        return data != null && data.isPetUnlocked(this.id);
+        if (data != null && data.isPetUnlocked(this.id)) {
+            return true;
+        }
+        if (Utils.hasPermission(uuid, this.getPermission())) {
+            if (data != null) {
+                data.unlockPet(this.id);
+            }
+            return true;
+        }
+        return false;
     }
 
     /**
      * Does the player have the access to the given pet ?
      */
     public boolean has(final Player p) {
-        return isUnlockedBy(p);
+        if (p == null) return false;
+        if (isUnlockedBy(p)) return true;
+        if (p.hasPermission(this.getPermission())) {
+            PlayerData data = PlayerData.get(p.getUniqueId());
+            if (data != null) {
+                data.unlockPet(this.id);
+            }
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -1609,74 +1641,53 @@ public class Pet implements Cloneable {
     }
 
     public void setDisplayName(String name, final boolean save, final boolean stripColor) {
-
         boolean isDefaultName = false;
-        if (name == null) name = Language.TAG_TO_REMOVE_NAME.getMessage();
-
-        if (stripColor) name = Utils.stripColors(name);
-
-        if (Utils.stripColors(name).equalsIgnoreCase(Utils.stripColors(Language.TAG_TO_REMOVE_NAME.getMessage()))
-                && !GlobalConfig.getInstance().isOverrideDefaultName()) {
+        String tagToRemove = Language.TAG_TO_REMOVE_NAME.getMessage();
+        if (name == null || name.isEmpty() || Utils.stripColors(name).equalsIgnoreCase(Utils.stripColors(tagToRemove))) {
             isDefaultName = true;
             boolean useMM = useDefaultMythicMobNames != null ? useDefaultMythicMobNames : GlobalConfig.getInstance().isUseDefaultMythicMobNames();
-            if (useMM) name = activeMob.getDisplayName();
-            else {
+            if (useMM && activeMob != null && activeMob.getDisplayName() != null) {
+                name = activeMob.getDisplayName();
+            } else {
+                String ownerName = Optional.ofNullable(Bukkit.getOfflinePlayer(owner).getName()).orElse("Unknown");
+                String petDisplayName = (icon != null && icon.getItemMeta() != null && icon.getItemMeta().hasDisplayName())
+                        ? icon.getItemMeta().getDisplayName()
+                        : (id != null ? id : "Pet");
                 name = GlobalConfig.getInstance().getDefaultName()
-                        .replace("%player%", Optional.ofNullable(Bukkit.getOfflinePlayer(owner).getName()).orElse("Unknown"))
-                        .replace("%pet_id%", id)
-                        .replace("%pet_name%", icon.getItemMeta().getDisplayName());
+                        .replace("%player%", ownerName)
+                        .replace("%pet_id%", id != null ? id : "")
+                        .replace("%pet_name%", petDisplayName);
+            }
+        } else {
+            if (stripColor) {
+                name = Utils.stripColors(name);
             }
         }
 
         try {
             if (name != null) {
                 int maxLength = GlobalConfig.instance.getMaxNameLength();
-
                 String plainName = Utils.stripColors(name);
 
-                if (plainName.length() > maxLength) {
+                if (!isDefaultName && plainName.length() > maxLength) {
                     plainName = plainName.substring(0, maxLength);
-
                     setDisplayName(plainName, save, true);
                     return;
                 }
             }
 
-            if (name != null) name = name.replace("'", " ");
+            if (name != null) {
+                name = name.replace("'", " ");
+            }
 
             currentName = name;
-            if (isStillHere()) {
-                if (currentName == null || currentName.equalsIgnoreCase(Language.TAG_TO_REMOVE_NAME.getMessage())) {
-                    Component customName = Utils.toComponent(GlobalConfig.getInstance().getDefaultName()
-                            .replace("%player%", Optional.ofNullable(Bukkit.getOfflinePlayer(owner).getName()).orElse("Unknown"))
-                            .replace("%pet_id%", id)
-                            .replace("%pet_name%", icon.getItemMeta().getDisplayName()));
-
-                    activeMob.getEntity().getBukkitEntity().customName(customName);
-
-                    if (showNameTag) {
-                        new BukkitRunnable() {
-
-                            @Override
-                            public void run() {
-                                setNameTag(currentName, false);
-                            }
-                        }.runTaskLater(MCPets.getInstance(), 10L);
-                    }
-
-                    if (save) {
-                        final PlayerData pd = PlayerData.get(owner);
-                        pd.getMapOfRegisteredNames().remove(getId());
-                        pd.save();
-                    }
-
-                    return;
-                }
-
-                Component customName = Utils.toComponent(getFormattedName(currentName));
+            if (isStillHere() && activeMob != null && activeMob.getEntity() != null) {
+                String formattedName = getFormattedName(currentName);
+                Component customName = Utils.toComponent(formattedName);
                 activeMob.getEntity().getBukkitEntity().customName(customName);
+                activeMob.getEntity().getBukkitEntity().setCustomNameVisible(GlobalConfig.getInstance().isShowNameTag());
 
-                if (showNameTag) {
+                if (showNameTag && GlobalConfig.getInstance().isShowNameTag()) {
                     new BukkitRunnable() {
                         @Override
                         public void run() {
@@ -1685,18 +1696,22 @@ public class Pet implements Cloneable {
                     }.runTaskLater(MCPets.getInstance(), 10L);
                 }
 
-                Debugger.send("§7Applying name " + name + " to pet " + id);
+                Debugger.send("§7Applying name " + formattedName + " to pet " + id);
                 if (save) {
-                    String savedName = currentName;
-                    if (isDefaultName) savedName = Language.TAG_TO_REMOVE_NAME.getMessage();
                     final PlayerData pd = PlayerData.get(owner);
-                    pd.getMapOfRegisteredNames().put(getId(), savedName);
-                    pd.save();
+                    if (pd != null) {
+                        if (isDefaultName) {
+                            pd.getMapOfRegisteredNames().remove(getId());
+                        } else {
+                            pd.getMapOfRegisteredNames().put(getId(), currentName);
+                        }
+                        pd.save();
+                    }
                 }
             }
 
         } catch (final Exception ex) {
-            MCPets.getLog().log(Level.SEVERE, "Exception raised while naming the pet | setDisplayName(" + Language.TAG_TO_REMOVE_NAME.getMessage() + ") for the pet " + this.id, ex);
+            MCPets.getLog().log(Level.SEVERE, "Exception raised while naming the pet | setDisplayName for the pet " + this.id, ex);
         }
     }
 
@@ -1735,13 +1750,23 @@ public class Pet implements Cloneable {
         pet.setEnableSignalStickFromMenu(enableSignalStickFromMenu);
         pet.setEggMmoItemType(eggMmoItemType);
         pet.setEggMmoItemId(eggMmoItemId);
+        pet.setLootAllowed(lootAllowed);
         pet.setLootEnabled(lootEnabled);
         pet.setLootRadius(lootRadius);
+        pet.setLootSpeedMultiplier(lootSpeedMultiplier);
         if (petStats != null) {
             pet.setPetStats(petStats);
             petStats.setPet(pet);
         } else if (owner != null) {
             PetStats registered = PetStats.get(id, owner);
+            if (registered == null && GlobalConfig.getInstance().isDatabaseSupport()) {
+                Databases.loadData(owner);
+                registered = PetStats.get(id, owner);
+            }
+            if (registered == null && !GlobalConfig.getInstance().isDatabaseSupport()) {
+                PlayerDataNoDatabase.get(owner).reload();
+                registered = PetStats.get(id, owner);
+            }
             if (registered != null) {
                 pet.setPetStats(registered);
                 registered.setPet(pet);

@@ -194,7 +194,7 @@ public class PetListener implements Listener {
             // Capture skin data before despawn clears it
             PetSkin activeSkin = pet.getActiveSkin();
             pet.despawn(PetDespawnReason.DISCONNECTION);
-            if (p.hasPermission(pet.getPermission())) {
+            if (pet.has(p)) {
                 String encoded = PlayerData.encodeActivePet(pet.getId(),
                         activeSkin != null ? activeSkin.getPathId() : null);
                 reconnectionPets.putIfAbsent(uuid, encoded);
@@ -286,7 +286,7 @@ public class PetListener implements Listener {
                 Pet pet = Pet.getFromId(PlayerData.decodeActivePetId(stored));
                 if (pet == null) return;
 
-                if (!p.hasPermission(pet.getPermission())) {
+                if (!pet.has(p)) {
                     reconnectionPets.remove(uuid);
                     return;
                 }
@@ -302,7 +302,7 @@ public class PetListener implements Listener {
                 String lastPetId = PlayerData.decodeActivePetId(stored);
                 if (lastPetId != null && !lastPetId.isEmpty()) {
                     Pet pet = Pet.getFromId(lastPetId);
-                    if (pet != null) {
+                    if (pet != null && pet.has(p)) {
                         pet = pet.copy();
                         pet.setCheckPermission(false);
                         pet.setOwner(uuid);

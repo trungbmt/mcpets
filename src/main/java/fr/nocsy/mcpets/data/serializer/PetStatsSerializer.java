@@ -89,10 +89,15 @@ public class PetStatsSerializer {
      */
     public PetStats buildStats() {
         Pet template = Pet.getFromId(petId);
+        if (template == null) {
+            fr.nocsy.mcpets.data.config.PetConfig cfg = fr.nocsy.mcpets.data.config.PetConfig.getConfig(petId);
+            if (cfg != null && cfg.getPet() != null) {
+                template = cfg.getPet();
+            }
+        }
         if (template == null)
             return null;
         Pet pet = template.copy();
-        pet.setOwner(petOwner);
 
         int resolvedLevel = level;
         if (resolvedLevel <= 0) {
@@ -114,6 +119,7 @@ public class PetStatsSerializer {
         PetStats stats = new PetStats(pet, experience, currentHealth, resolvedLevel,
                 healthSpread, regenSpread, damageSpread, resistanceSpread, powerSpread);
         pet.setPetStats(stats);
+        pet.setOwner(petOwner);
         return stats;
     }
 

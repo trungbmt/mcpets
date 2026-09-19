@@ -394,12 +394,28 @@ public class PetStats {
         org.bukkit.entity.Entity ent = pet.getActiveMob().getEntity().getBukkitEntity();
         if (ent instanceof org.bukkit.entity.LivingEntity living) {
             double maxHp = getMaxHealth();
-            org.bukkit.attribute.AttributeInstance attr = living.getAttribute(org.bukkit.attribute.Attribute.GENERIC_MAX_HEALTH);
+            org.bukkit.attribute.AttributeInstance attr = null;
+            try {
+                attr = living.getAttribute(org.bukkit.attribute.Attribute.GENERIC_MAX_HEALTH);
+            } catch (Throwable ignored) {}
+            if (attr == null) {
+                try {
+                    attr = living.getAttribute(org.bukkit.attribute.Attribute.valueOf("MAX_HEALTH"));
+                } catch (Throwable ignored) {}
+            }
             if (attr != null) {
                 attr.setBaseValue(maxHp);
             }
             double clamped = Math.min(Math.max(1.0, healthValue), maxHp);
             living.setHealth(clamped);
+
+            // Sync with MythicMobs ActiveMob for BetterHealthBar / Mythic skills
+            try {
+                if (pet.getActiveMob().getEntity() != null) {
+                    pet.getActiveMob().getEntity().setMaxHealth(maxHp);
+                    pet.getActiveMob().getEntity().setHealth(clamped);
+                }
+            } catch (Throwable ignored) {}
         }
     }
 
@@ -680,9 +696,14 @@ public class PetStats {
             rollStatSpreads();
         }
         updateChangingData();
+        refreshMaxHealth();
+        this.currentHealth = getMaxHealth();
         int newPhaseIndex = getCurrentPhaseIndex();
-        if (newPhaseIndex != oldPhaseIndex) {
+        if (newPhaseIndex != oldPhaseIndex && pet != null && pet.getOwner() != null) {
             getCurrentPhase().playEvolution(pet.getOwner(), pet);
+        }
+        if (pet != null && pet.isStillHere()) {
+            pet.setDisplayName(pet.getCurrentName() != null ? pet.getCurrentName() : fr.nocsy.mcpets.data.config.Language.TAG_TO_REMOVE_NAME.getMessage(), false);
         }
         save();
     }
@@ -710,7 +731,7 @@ public class PetStats {
     public void save() {
         if (pet == null || pet.getOwner() == null) return;
         if (GlobalConfig.getInstance().isDatabaseSupport()) {
-            PlayerData.saveDB();
+            Databases.savePlayerData(pet.getOwner());
             return;
         }
 
@@ -718,9 +739,11 @@ public class PetStats {
         if (pd != null) pd.save();
     }
 
-    //------------ Static code -------------//
-
     private static List<PetStats> petStatsList = new ArrayList<>();
+
+    public static List<PetStats> getPetStatsList() {
+        return new ArrayList<>(petStatsList);
+    }
 
     public static List<PetStats> getPetStats(UUID owner) {
         if (owner == null) return java.util.Collections.emptyList();
@@ -796,6 +819,17 @@ public class PetStats {
         petStatsList.add(petStats);
         if (petStats.getPet() != null) {
             petStats.getPet().setPetStats(petStats);
+        }
+
+        // Re-link to any active spawned pets currently in the world for this owner
+        List<Pet> activeList = Pet.getActivePetsForOwner(petStats.getPet().getOwner());
+        if (activeList != null) {
+            for (Pet active : activeList) {
+                if (active != null && active.getId().equalsIgnoreCase(petStats.getPet().getId())) {
+                    active.setPetStats(petStats);
+                    petStats.setPet(active);
+                }
+            }
         }
         return true;
     }

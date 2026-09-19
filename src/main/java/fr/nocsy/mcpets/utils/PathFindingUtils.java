@@ -12,10 +12,17 @@ public class PathFindingUtils {
     private static HashMap<UUID, AbstractLocation> registry = new HashMap<>();
 
     /**
-     * Move the entity to the specified location
+     * Move the entity to the specified location with default speed
      */
     public static void moveTo(AbstractEntity entity, AbstractLocation destination) {
-        MCPets.getMythicMobs().getVolatileCodeHandler().getAIHandler().navigateToLocation(entity, destination, 1);
+        moveTo(entity, destination, 1.0);
+    }
+
+    /**
+     * Move the entity to the specified location with custom speed multiplier
+     */
+    public static void moveTo(AbstractEntity entity, AbstractLocation destination, double speed) {
+        MCPets.getMythicMobs().getVolatileCodeHandler().getAIHandler().navigateToLocation(entity, destination, speed);
     }
 
     /**

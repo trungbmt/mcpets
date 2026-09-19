@@ -176,11 +176,28 @@ public class PetEquipment {
             org.bukkit.entity.Entity ent = pet.getActiveMob().getEntity().getBukkitEntity();
             if (ent instanceof org.bukkit.entity.LivingEntity living) {
                 double maxHp = (pet.getPetStats() != null) ? pet.getPetStats().getMaxHealth() : (100.0 + bonusHealth);
-                org.bukkit.attribute.AttributeInstance hpAttr = living.getAttribute(org.bukkit.attribute.Attribute.GENERIC_MAX_HEALTH);
+                org.bukkit.attribute.AttributeInstance hpAttr = null;
+                try {
+                    hpAttr = living.getAttribute(org.bukkit.attribute.Attribute.GENERIC_MAX_HEALTH);
+                } catch (Throwable ignored) {}
+                if (hpAttr == null) {
+                    try {
+                        hpAttr = living.getAttribute(org.bukkit.attribute.Attribute.valueOf("MAX_HEALTH"));
+                    } catch (Throwable ignored) {}
+                }
                 if (hpAttr != null) {
                     hpAttr.setBaseValue(maxHp);
-                    living.setHealth(maxHp);
                 }
+                double curHp = (pet.getPetStats() != null) ? pet.getPetStats().getCurrentHealth() : maxHp;
+                double clamped = Math.min(Math.max(1.0, curHp), maxHp);
+                living.setHealth(clamped);
+
+                try {
+                    if (pet.getActiveMob().getEntity() != null) {
+                        pet.getActiveMob().getEntity().setMaxHealth(maxHp);
+                        pet.getActiveMob().getEntity().setHealth(clamped);
+                    }
+                } catch (Throwable ignored) {}
 
                 org.bukkit.attribute.AttributeInstance speedAttr = living.getAttribute(org.bukkit.attribute.Attribute.GENERIC_MOVEMENT_SPEED);
                 if (speedAttr != null) {
